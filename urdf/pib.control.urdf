@@ -1545,6 +1545,15 @@
             </material>
         </visual>
         <visual>
+            <origin xyz="-0.0001 6.35179563e-18 7.0000751e-17" rpy="-1.57079531 -1.54926118e-16 -9.89924152e-16" />
+            <geometry>
+                <mesh filename="package://pib/meshes/C65_Bracket_Outer_Shoulder.glb" scale="1 1 1" />
+            </geometry>
+            <material name="0.901961_0.901961_0.901961_0.000000_0.000000">
+                <color rgba="0.901961 0.901961 0.901961 1" />
+            </material>
+        </visual>
+        <visual>
             <origin xyz="0.0648997778 0.0650000166 6.62756456e-08" rpy="1.57079367 1.01962506e-06 -1.57079265" />
             <geometry>
                 <mesh filename="package://pib/meshes/C66_Cap_Front_Outer_Shoulder.glb" scale="1 1 1" />
@@ -1596,6 +1605,12 @@
             </geometry>
         </collision>
         <collision>
+            <origin xyz="-0.0001 6.35179563e-18 7.0000751e-17" rpy="-1.57079531 -1.54926118e-16 -9.89924152e-16" />
+            <geometry>
+                <mesh filename="package://pib/meshes/C65_Bracket_Outer_Shoulder.glb" scale="1 1 1" />
+            </geometry>
+        </collision>
+        <collision>
             <origin xyz="0.0648997778 0.0650000166 6.62756456e-08" rpy="1.57079367 1.01962506e-06 -1.57079265" />
             <geometry>
                 <mesh filename="package://pib/meshes/C66_Cap_Front_Outer_Shoulder.glb" scale="1 1 1" />
@@ -1634,6 +1649,15 @@
         </inertial>
         <visual>
             <origin xyz="-0.0001 2.086744e-34 1.143681e-34" rpy="1.5708 1.03971e-32 -1.89704e-32" />
+            <geometry>
+                <mesh filename="package://pib/meshes/C65_Bracket_Outer_Shoulder.glb" scale="1 1 1" />
+            </geometry>
+            <material name="0.901961_0.901961_0.901961_0.000000_0.000000">
+                <color rgba="0.901961 0.901961 0.901961 1" />
+            </material>
+        </visual>
+        <visual>
+            <origin xyz="-0.0001 3.13562933e-18 1.28262773e-16" rpy="-1.57079 -1.77775039e-17 5.55176347e-17" />
             <geometry>
                 <mesh filename="package://pib/meshes/C65_Bracket_Outer_Shoulder.glb" scale="1 1 1" />
             </geometry>
@@ -1688,6 +1712,12 @@
         </visual>
         <collision>
             <origin xyz="-0.0001 2.086744e-34 1.143681e-34" rpy="1.5708 1.03971e-32 -1.89704e-32" />
+            <geometry>
+                <mesh filename="package://pib/meshes/C65_Bracket_Outer_Shoulder.glb" scale="1 1 1" />
+            </geometry>
+        </collision>
+        <collision>
+            <origin xyz="-0.0001 3.13562933e-18 1.28262773e-16" rpy="-1.57079 -1.77775039e-17 5.55176347e-17" />
             <geometry>
                 <mesh filename="package://pib/meshes/C65_Bracket_Outer_Shoulder.glb" scale="1 1 1" />
             </geometry>

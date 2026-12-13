@@ -359,9 +359,12 @@ def main():
                 if mesh is not None:
                     o = tv.find("origin")
                     pos = tuple(np.round(parse_vec(o.get("xyz")) if o is not None else np.zeros(3), 6))
-                    key = (mesh.get("filename"), pos)
+                    # The orientation belongs in the key: the two C65 shoulder brackets share an
+                    # origin and differ only by a 180 deg turn (top and bottom bracket).
+                    rot = rpy_matrix(*(parse_vec(o.get("rpy")) if o is not None else np.zeros(3)))
+                    key = (mesh.get("filename"), pos, tuple(np.round(rot, 4).ravel() + 0.0))
                     if key in seen_meshes:
-                        continue        # exporter's loop-closure copy: same part, same place
+                        continue        # exporter's loop-closure copy: same part, same place, same turn
                     seen_meshes.add(key)
                 base.append(tv)
             for c in el.findall("collision"):
