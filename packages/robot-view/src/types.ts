@@ -11,6 +11,16 @@ export interface JointLimit {
   upper: number;
 }
 
+/**
+ * A joint that follows another one: URDF `<mimic joint="..." multiplier="..." offset="..."/>`.
+ * The follower has no motor of its own; its angle is derived from the master.
+ */
+export interface JointMimic {
+  joint: string;
+  multiplier: number;
+  offset: number;
+}
+
 export interface ModelJoint {
   name: string;
   type: string;
@@ -19,6 +29,7 @@ export interface ModelJoint {
   origin: { xyz: number[]; rpy: number[] };
   axis: number[];
   limit?: JointLimit;
+  mimic?: JointMimic;
 }
 
 export interface RobotModel {
@@ -64,6 +75,18 @@ export interface MotorLimitDeg {
 }
 
 export type MotorLimitMap = Record<string, MotorLimitDeg>;
+
+/**
+ * Operational range of a model joint, in radians. Unlike a motor limit it needs no motor name:
+ * a native model names its driven joints itself, so the range is keyed by the joint.
+ */
+export interface JointLimitRad {
+  min: number;
+  max: number;
+}
+
+/** Operational joint ranges keyed by model joint name (`dof_*`). */
+export type JointLimitMap = Record<string, JointLimitRad>;
 
 export interface CommandRequestDetail {
   commandId: string;

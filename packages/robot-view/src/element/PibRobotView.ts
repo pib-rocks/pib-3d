@@ -30,6 +30,7 @@ import {
   resolveJointStateMap,
   type JointStateSample,
 } from '../joints/liveState.js';
+import { loadCatalogue, catalogueByUrdf, type JointCatalogue } from '../joints/catalogue.js';
 import {
   buildJointPanel,
   midPoseValue,
@@ -48,6 +49,7 @@ import type {
   EStopDetail,
   JointChangeDetail,
   JointChangeSource,
+  JointLimitMap,
   MotorLimitMap,
   MotionEntry,
   PoseChangeDetail,
@@ -75,7 +77,15 @@ const TAG = 'pib-robot-view';
 
 export class PibRobotView extends HTMLElement {
   static get observedAttributes(): string[] {
-    return ['model-url', 'mapping-url', 'mode', 'show-controls', 'ik-url', 'poses-url'];
+    return [
+      'model-url',
+      'mapping-url',
+      'catalogue-url',
+      'mode',
+      'show-controls',
+      'ik-url',
+      'poses-url',
+    ];
   }
 
   private shadow: ShadowRoot;
@@ -94,6 +104,9 @@ export class PibRobotView extends HTMLElement {
   private loadGeneration = 0;
   private _modelUrl = './model.json';
   private _mappingUrl = './mapping.json';
+  private _catalogueUrl = '';
+  private _model: RobotModel | null = null;
+  private _catalogue: JointCatalogue | null = null;
   private _jointStates: Record<string, number> = {};
   private _mode: ViewerMode = 'preview';
   private _effectiveMode: ViewerMode = 'preview';
@@ -108,6 +121,7 @@ export class PibRobotView extends HTMLElement {
   private staleTimer: ReturnType<typeof setTimeout> | null = null;
   private liveInterp: LiveJointInterpolator | null = null;
   private _motorLimits: MotorLimitMap = {};
+  private _jointLimits: JointLimitMap | null = null;
   private _minCommandIntervalMs = 120;
   private _estopped = false;
   private _pendingJoints: Record<string, number> = {};
@@ -158,6 +172,9 @@ export class PibRobotView extends HTMLElement {
     if (this.hasAttribute('mapping-url')) {
       this._mappingUrl = this.getAttribute('mapping-url')!;
     }
+    if (this.hasAttribute('catalogue-url')) {
+      this._catalogueUrl = this.getAttribute('catalogue-url')!;
+    }
     if (this.hasAttribute('mode')) {
       this._mode = this.getAttribute('mode') as ViewerMode;
     }
@@ -177,6 +194,9 @@ export class PibRobotView extends HTMLElement {
       if (this.isConnected) void this.load();
     } else if (name === 'mapping-url' && value != null) {
       this._mappingUrl = value;
+      if (this.isConnected) void this.load();
+    } else if (name === 'catalogue-url') {
+      this._catalogueUrl = value ?? '';
       if (this.isConnected) void this.load();
     } else if (name === 'mode' && value) {
       this._mode = value as ViewerMode;
@@ -207,6 +227,24 @@ export class PibRobotView extends HTMLElement {
   set mappingUrl(v: string) {
     this._mappingUrl = v;
     this.setAttribute('mapping-url', v);
+  }
+
+  /**
+   * Optional joint catalogue. A native model brings its own `mimic` entries and needs no mapping;
+   * the catalogue then names the driven joints the panel and the host can address.
+   */
+  get catalogueUrl(): string {
+    return this._catalogueUrl;
+  }
+  set catalogueUrl(v: string) {
+    this._catalogueUrl = v;
+    this.setAttribute('catalogue-url', v);
+  }
+  get catalogue(): JointCatalogue | null {
+    return this._catalogue;
+  }
+  get model(): RobotModel | null {
+    return this._model;
   }
 
   get jointStates(): Record<string, number> {
@@ -311,6 +349,19 @@ export class PibRobotView extends HTMLElement {
   }
   set limits(map: MotorLimitMap) {
     this.setLimits(map);
+  }
+
+  /**
+   * Operational joint ranges in radians, keyed by model joint name. A native model knows no motor
+   * names, so its panel narrows each slider to the intersection of this range and the joint's own
+   * limits.
+   */
+  get jointLimits(): JointLimitMap | null {
+    return this._jointLimits ? { ...this._jointLimits } : null;
+  }
+  set jointLimits(map: JointLimitMap | null) {
+    this._jointLimits = map ? { ...map } : null;
+    this.panel?.applyJointLimits(this._jointLimits);
   }
 
   get minCommandIntervalMs(): number {
@@ -470,7 +521,7 @@ export class PibRobotView extends HTMLElement {
   }
 
   setJointStates(map: Record<string, number>): void {
-    this._jointStates = this._mapping ? resolveJointStateMap(map, this._mapping) : { ...map };
+    this._jointStates = resolveJointStateMap(map, this._mapping, this._model);
     this._actualJoints = { ...this._jointStates };
     if (this._effectiveMode === 'command' && !this._estopped) {
       this._acceptedJoints = { ...this._actualJoints };
@@ -479,7 +530,7 @@ export class PibRobotView extends HTMLElement {
   }
 
   setCommandedStates(map: Record<string, number>): void {
-    this._commandedStates = this._mapping ? resolveJointStateMap(map, this._mapping) : { ...map };
+    this._commandedStates = resolveJointStateMap(map, this._mapping, this._model);
     this.syncCommandedPanel();
   }
 
@@ -489,7 +540,10 @@ export class PibRobotView extends HTMLElement {
   }
 
   setJointStateSample(sample: JointStateSample): void {
-    if (!this._mapping || this.disposed) return;
+    if (this.disposed) return;
+    // A native model can serve samples on its own: the mimic entries derive the followers, so a
+    // missing mapping no longer means "no live state".
+    if (!this._mapping && !this._model?.joints.some((joint) => joint.mimic)) return;
     if (!this.liveInterp) {
       this.liveInterp = new LiveJointInterpolator(
         (values) => this.applyLiveFrame(values),
@@ -497,7 +551,7 @@ export class PibRobotView extends HTMLElement {
       );
       this.liveInterp.seedDisplay(this._jointStates);
     }
-    const { dropped } = this.liveInterp.pushSample(sample, this._mapping);
+    const { dropped } = this.liveInterp.pushSample(sample, this._mapping, this._model);
     // Liveness is "a sample arrived", not "the stamp advanced": a dropped duplicate must not
     // leave the stale banner up for the rest of the session.
     this.armStaleTimer();
@@ -582,6 +636,8 @@ export class PibRobotView extends HTMLElement {
     this.panel = null;
     this._mapping = null;
     this._mappingValidation = null;
+    this._model = null;
+    this._catalogue = null;
     this._manifest = null;
     this._modelConsistency = { ok: true, reason: null };
     this.clearStaleTimer();
@@ -967,22 +1023,42 @@ export class PibRobotView extends HTMLElement {
     bar.style.width = '0%';
 
     try {
-      const [model, mappingLoad, manifestLoad] = await Promise.all([
+      const [model, mappingLoad, manifestLoad, catalogueLoad] = await Promise.all([
         fetchModel(this._modelUrl),
         loadMapping(this._mappingUrl),
         fetchModelManifest(this._modelUrl),
+        this._catalogueUrl
+          ? loadCatalogue(this._catalogueUrl)
+          : Promise.resolve({ catalogue: null, error: null }),
       ]);
       if (gen !== this.loadGeneration || this.disposed) return;
 
+      this._model = model;
       this._manifest = manifestLoad.manifest;
+      if (catalogueLoad.error) {
+        console.warn(catalogueLoad.error);
+        this._catalogue = null;
+      } else {
+        this._catalogue = catalogueLoad.catalogue;
+      }
+
+      // A native model carries its own `mimic` entries: it is complete without a motor mapping,
+      // and the catalogue - not the missing mapping - is the driven authority. Only a legacy model
+      // needs the mapping, so only there is a load failure an error.
+      const native = model.joints.some((joint) => joint.mimic);
       if (mappingLoad.loadError || !mappingLoad.mapping) {
         this._mapping = null;
-        this._mappingValidation = {
-          ok: false,
-          errors: [mappingLoad.loadError ?? 'mapping failed to load'],
-          warnings: [],
-        };
-        this.emitMappingError(this._mappingValidation.errors[0]!);
+        if (native) {
+          this._mappingValidation = null;
+          console.warn(mappingLoad.loadError ?? 'mapping failed to load; using the model mimic');
+        } else {
+          this._mappingValidation = {
+            ok: false,
+            errors: [mappingLoad.loadError ?? 'mapping failed to load'],
+            warnings: [],
+          };
+          this.emitMappingError(this._mappingValidation.errors[0]!);
+        }
       } else {
         this._mapping = mappingLoad.mapping;
         this._mappingValidation = validateMapping(mappingLoad.mapping, model);
@@ -1035,6 +1111,8 @@ export class PibRobotView extends HTMLElement {
         parentOf: this.kinematic.parentOf,
         motions: this.motions,
         mappingByJoint: mapByJoint,
+        catalogueByUrdf: this._catalogue ? catalogueByUrdf(this._catalogue) : null,
+        jointLimits: this._jointLimits,
         onJointChange: (joint, value) => this.handleUiJointChange(joint, value),
         onRequestRender: () => this.onDemand?.requestRender(),
         onApprove: () => this.approve('ui'),
@@ -1043,6 +1121,7 @@ export class PibRobotView extends HTMLElement {
         labelsByMotor: this._labelsByMotor,
       });
       this.panel.applyMotorLimits(this._motorLimits);
+      this.panel.applyJointLimits(this._jointLimits);
       this.updateModeUi();
 
       this.unpick?.();
@@ -1258,7 +1337,18 @@ export class PibRobotView extends HTMLElement {
     this.handDrag = null;
     const bundle = this.sceneBundle;
     const frame = this._baseFrame;
-    if (!bundle || !frame || !this._mapping) return;
+    if (!bundle || !frame) return;
+    // A native model needs no mapping to be dragged: the head is driven by its own `dof_*`
+    // joints and the palms exist in the model. Only a legacy model without a mapping has no
+    // handles to place. The catalogue is the panel authority, not a prerequisite for the handles.
+    const native = this._model?.joints.some((joint) => joint.mimic) ?? false;
+    if (!this._mapping && !native) return;
+
+    const entries = this._mapping?.joints ?? [];
+    const nativeHead = this._model?.joints.some((j) => j.name === 'dof_turn_head_motor') ?? false;
+    const mappedHead = entries.some(
+      (e) => e.urdfJoint === 'gearing_rotation__new_body_' || e.urdfJoint === 'nodding_rotation',
+    );
 
     this.handDrag = wireHandDrag({
       scene: bundle.scene,
@@ -1267,10 +1357,16 @@ export class PibRobotView extends HTMLElement {
       controls: bundle.controls,
       baseFrame: frame,
       linkNodes: this.linkNodes,
-      entries: this._mapping.joints,
+      entries,
       ikUrl: this._ikUrl,
       getJointRad: (j) => this._jointStates[j] ?? 0,
-      seedFor: (side) => seedFromModel(this._jointStates, this._mapping!.joints, side),
+      seedFor: this._mapping
+        ? (side) => seedFromModel(this._jointStates, this._mapping!.joints, side)
+        : () => null,
+      hasHeadMotors: nativeHead || mappedHead,
+      headJoints: nativeHead
+        ? { pan: 'dof_turn_head_motor', tilt: 'dof_tilt_forward_motor' }
+        : undefined,
       onJoints: (angles) => {
         for (const [joint, radians] of Object.entries(angles)) {
           this.handleUiJointChange(joint, radians);

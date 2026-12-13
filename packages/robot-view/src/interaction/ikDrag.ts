@@ -211,6 +211,13 @@ export interface HandDragContext {
   headLink?: string;
   /** Current model joint angles in radians. */
   getJointRad?: (urdfJoint: string) => number;
+  /**
+   * Whether the model has head motors at all. The legacy answer is derived from the mapping
+   * entries; a native model has none, so it says so here instead.
+   */
+  hasHeadMotors?: boolean;
+  /** URDF names of the head joints; defaults to the legacy CAD names. */
+  headJoints?: { pan: string; tilt: string };
   /** Injectable for tests; defaults to the global fetch. */
   fetchImpl?: typeof fetch;
 }
@@ -239,6 +246,8 @@ export interface HandDragHandle {
 export function wireHandDrag(ctx: HandDragContext): HandDragHandle {
   const tcp = ctx.tcpLink ?? { left: 'd01_l_palm_left', right: 'd01_r_palm_right' };
   const headLinkName = ctx.headLink ?? 'a81_motor_shaft';
+  const headPanJoint = ctx.headJoints?.pan ?? HEAD_PAN_JOINT;
+  const headTiltJoint = ctx.headJoints?.tilt ?? HEAD_TILT_JOINT;
   const maxRate = ((ctx.maxRadPerSecond ?? 60) * Math.PI) / 180;
   const handles: Record<'left' | 'right' | 'head', THREE.Mesh | null> = {
     left: null,
@@ -269,9 +278,9 @@ export function wireHandDrag(ctx: HandDragContext): HandDragHandle {
 
   const headNode =
     ctx.linkNodes.get(headLinkName) ?? ctx.linkNodes.get('a71_inner_part') ?? null;
-  const hasHeadMotors = ctx.entries.some(
-    (e) => e.urdfJoint === HEAD_PAN_JOINT || e.urdfJoint === HEAD_TILT_JOINT,
-  );
+  const hasHeadMotors =
+    ctx.hasHeadMotors ??
+    ctx.entries.some((e) => e.urdfJoint === headPanJoint || e.urdfJoint === headTiltJoint);
   if (headNode && hasHeadMotors) {
     const mesh = new THREE.Mesh(geometry, material.clone());
     mesh.renderOrder = 10;
@@ -377,8 +386,8 @@ export function wireHandDrag(ctx: HandDragContext): HandDragHandle {
     event.preventDefault();
     event.stopPropagation();
     if (hit === 'head') {
-      const pan0 = ctx.getJointRad?.(HEAD_PAN_JOINT) ?? 0;
-      const tilt0 = ctx.getJointRad?.(HEAD_TILT_JOINT) ?? 0;
+      const pan0 = ctx.getJointRad?.(headPanJoint) ?? 0;
+      const tilt0 = ctx.getJointRad?.(headTiltJoint) ?? 0;
       headDragging = { startX: event.clientX, startY: event.clientY, pan0, tilt0 };
       ctx.controls.enabled = false;
       ctx.dom.setPointerCapture?.(event.pointerId);
@@ -412,7 +421,7 @@ export function wireHandDrag(ctx: HandDragContext): HandDragHandle {
         Math.max(-HEAD_TILT_CLAMP, headDragging.tilt0 - dy * 0.01),
       );
       ctx.onJoints(
-        { [HEAD_PAN_JOINT]: panRad, [HEAD_TILT_JOINT]: tiltRad },
+        { [headPanJoint]: panRad, [headTiltJoint]: tiltRad },
         { ok: true, distanceMm: 0, blockedBy: null },
       );
       ctx.onRequestRender();
