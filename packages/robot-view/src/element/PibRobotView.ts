@@ -30,7 +30,7 @@ import {
   resolveJointStateMap,
   type JointStateSample,
 } from '../joints/liveState.js';
-import { loadCatalogue, type JointCatalogue } from '../joints/catalogue.js';
+import { loadCatalogue, catalogueByUrdf, type JointCatalogue } from '../joints/catalogue.js';
 import {
   buildJointPanel,
   midPoseValue,
@@ -49,6 +49,7 @@ import type {
   EStopDetail,
   JointChangeDetail,
   JointChangeSource,
+  JointLimitMap,
   MotorLimitMap,
   MotionEntry,
   PoseChangeDetail,
@@ -120,6 +121,7 @@ export class PibRobotView extends HTMLElement {
   private staleTimer: ReturnType<typeof setTimeout> | null = null;
   private liveInterp: LiveJointInterpolator | null = null;
   private _motorLimits: MotorLimitMap = {};
+  private _jointLimits: JointLimitMap | null = null;
   private _minCommandIntervalMs = 120;
   private _estopped = false;
   private _pendingJoints: Record<string, number> = {};
@@ -347,6 +349,19 @@ export class PibRobotView extends HTMLElement {
   }
   set limits(map: MotorLimitMap) {
     this.setLimits(map);
+  }
+
+  /**
+   * Operational joint ranges in radians, keyed by model joint name. A native model knows no motor
+   * names, so its panel narrows each slider to the intersection of this range and the joint's own
+   * limits.
+   */
+  get jointLimits(): JointLimitMap | null {
+    return this._jointLimits ? { ...this._jointLimits } : null;
+  }
+  set jointLimits(map: JointLimitMap | null) {
+    this._jointLimits = map ? { ...map } : null;
+    this.panel?.applyJointLimits(this._jointLimits);
   }
 
   get minCommandIntervalMs(): number {
@@ -1096,6 +1111,8 @@ export class PibRobotView extends HTMLElement {
         parentOf: this.kinematic.parentOf,
         motions: this.motions,
         mappingByJoint: mapByJoint,
+        catalogueByUrdf: this._catalogue ? catalogueByUrdf(this._catalogue) : null,
+        jointLimits: this._jointLimits,
         onJointChange: (joint, value) => this.handleUiJointChange(joint, value),
         onRequestRender: () => this.onDemand?.requestRender(),
         onApprove: () => this.approve('ui'),
@@ -1104,6 +1121,7 @@ export class PibRobotView extends HTMLElement {
         labelsByMotor: this._labelsByMotor,
       });
       this.panel.applyMotorLimits(this._motorLimits);
+      this.panel.applyJointLimits(this._jointLimits);
       this.updateModeUi();
 
       this.unpick?.();
@@ -1319,7 +1337,18 @@ export class PibRobotView extends HTMLElement {
     this.handDrag = null;
     const bundle = this.sceneBundle;
     const frame = this._baseFrame;
-    if (!bundle || !frame || !this._mapping) return;
+    if (!bundle || !frame) return;
+    // A native model needs no mapping to be dragged: the head is driven by its own `dof_*`
+    // joints and the palms exist in the model. Only a legacy model without a mapping has no
+    // handles to place. The catalogue is the panel authority, not a prerequisite for the handles.
+    const native = this._model?.joints.some((joint) => joint.mimic) ?? false;
+    if (!this._mapping && !native) return;
+
+    const entries = this._mapping?.joints ?? [];
+    const nativeHead = this._model?.joints.some((j) => j.name === 'dof_turn_head_motor') ?? false;
+    const mappedHead = entries.some(
+      (e) => e.urdfJoint === 'gearing_rotation__new_body_' || e.urdfJoint === 'nodding_rotation',
+    );
 
     this.handDrag = wireHandDrag({
       scene: bundle.scene,
@@ -1328,10 +1357,16 @@ export class PibRobotView extends HTMLElement {
       controls: bundle.controls,
       baseFrame: frame,
       linkNodes: this.linkNodes,
-      entries: this._mapping.joints,
+      entries,
       ikUrl: this._ikUrl,
       getJointRad: (j) => this._jointStates[j] ?? 0,
-      seedFor: (side) => seedFromModel(this._jointStates, this._mapping!.joints, side),
+      seedFor: this._mapping
+        ? (side) => seedFromModel(this._jointStates, this._mapping!.joints, side)
+        : () => null,
+      hasHeadMotors: nativeHead || mappedHead,
+      headJoints: nativeHead
+        ? { pan: 'dof_turn_head_motor', tilt: 'dof_tilt_forward_motor' }
+        : undefined,
       onJoints: (angles) => {
         for (const [joint, radians] of Object.entries(angles)) {
           this.handleUiJointChange(joint, radians);

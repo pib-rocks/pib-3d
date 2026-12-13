@@ -1,5 +1,12 @@
 import * as THREE from 'three';
-import type { MotionEntry, MotorLimitMap, RobotModel, ViewerMode } from '../types.js';
+import type {
+  JointLimitMap,
+  MotionEntry,
+  MotorLimitMap,
+  RobotModel,
+  ViewerMode,
+} from '../types.js';
+import type { CatalogueJoint } from './catalogue.js';
 import { uiRangeFromMotorLimits } from './commandPath.js';
 import { HEAD, LEFT_ARM, REGION_ORDER, RIGHT_ARM } from './regions.js';
 import {
@@ -41,6 +48,7 @@ export interface JointPanelHandles {
   getInput: (jointName: string) => HTMLInputElement | null;
   applyMode: (requestedMode: ViewerMode, effectiveMode: ViewerMode) => void;
   applyMotorLimits: (limits: MotorLimitMap | null) => void;
+  applyJointLimits: (limits: JointLimitMap | null) => void;
   applyLabels: (labelsByMotor: Record<string, string>) => void;
   setJointTelemetry: (byMotor: JointTelemetryByMotor | null) => void;
 }
@@ -59,6 +67,13 @@ export interface JointPanelOptions {
   /** Human names per motor, e.g. { turn_head_motor: 'Head Rotation' }. The row renders this
    * text verbatim; the group heading above it already names the body part. */
   labelsByMotor?: Record<string, string>;
+  /** Driven joints of a native model, keyed by URDF joint name. When it names any of the motions,
+   *  it decides which rows exist and supplies the label key, the region and the ordering - the
+   *  model needs no motor mapping for that. */
+  catalogueByUrdf?: Map<string, CatalogueJoint> | null;
+  /** Operational ranges in radians, keyed by model joint name; intersected with the joint's own
+   *  natural range. */
+  jointLimits?: JointLimitMap | null;
 }
 
 export function buildJointPanel(opts: JointPanelOptions): JointPanelHandles {
@@ -74,14 +89,25 @@ export function buildJointPanel(opts: JointPanelOptions): JointPanelHandles {
     onCancelPending,
     onEstop,
     labelsByMotor,
+    catalogueByUrdf,
   } = opts;
   const jointsRoot = root.querySelector('#joints') as HTMLElement;
   const motionByJoint = new Map(motions.map((m) => [m.joint.name, m]));
   let requestedMode: ViewerMode = 'preview';
   let effectiveMode: ViewerMode = 'preview';
   let motorLimits: MotorLimitMap | null = null;
+  let jointLimits: JointLimitMap | null = opts.jointLimits ?? null;
   const commanded = new Map<string, number>();
   const pending = new Set<string>();
+
+  /** The catalogue key of a row's joint - the native equivalent of a motor name. */
+  const motorKeyFor = (jointName: string): string | null => {
+    const entry = mappingByJoint.get(jointName);
+    if (entry) return entry.class === 'driven' ? entry.motor : null;
+    return catalogueByUrdf?.get(jointName)?.key ?? null;
+  };
+  const nativeEntryFor = (jointName: string): CatalogueJoint | null =>
+    catalogueByUrdf?.get(jointName) ?? null;
 
   // No approve / cancel / e-stop bar: dragging a slider commands the motor directly (see
   // PibRobotView.handleUiJointChange). A separate confirmation step only made sense while the
@@ -136,9 +162,15 @@ export function buildJointPanel(opts: JointPanelOptions): JointPanelHandles {
   };
 
   // Only driven joints get a slider once the mapping is known: a coupled joint follows its
-  // driver and a passive one has no motor, so a slider on them would lie about what moves.
-  const visible =
-    mappingByJoint.size > 0
+  // driver and a passive one has no motor, so a slider on them would lie about what moves. A
+  // native catalogue is that authority on its own: it lists the driven joints and nothing else.
+  // It only speaks for the model it was built for - a catalogue that names none of these motions
+  // must not leave the panel empty.
+  const catalogueApplies =
+    !!catalogueByUrdf && motions.some((m) => catalogueByUrdf.has(m.joint.name));
+  const visible = catalogueApplies
+    ? motions.filter((m) => catalogueByUrdf!.has(m.joint.name))
+    : mappingByJoint.size > 0
       ? motions.filter((m) => mappingByJoint.get(m.joint.name)?.class === 'driven')
       : motions;
 
@@ -147,21 +179,22 @@ export function buildJointPanel(opts: JointPanelOptions): JointPanelHandles {
   // filed a right-arm slider under the left arm.
   const regionForMotor = (motor: string): (typeof REGION_ORDER)[number] | null => {
     if (motor === 'turn_head_motor' || motor === 'tilt_forward_motor') return 'Kopf';
-    const side = motor.endsWith('_left') ? 'links' : motor.endsWith('_right') ? 'rechts' : null;
+    // A legacy motor ends with its side ("elbow_left"), a catalogue key carries it as a token
+    // ("upper_arm_left_rotation").
+    const side = /(?:^|_)(left|right)(?:_|$)/.exec(motor)?.[1] ?? null;
     if (!side) return null;
     if (/shoulder|upper_arm|elbow|lower_arm|wrist/.test(motor)) {
-      return side === 'links' ? 'Linker Arm' : 'Rechter Arm';
+      return side === 'left' ? 'Linker Arm' : 'Rechter Arm';
     }
-    return side === 'links' ? 'Linke Hand' : 'Rechte Hand';
+    return side === 'left' ? 'Linke Hand' : 'Rechte Hand';
   };
 
   const groups = new Map(REGION_ORDER.map((k) => [k, [] as MotionEntry[]]));
   for (const m of visible) {
     const chain = chainOf(m.joint.child);
     const palm = chain.find((n) => n.includes('palm'));
-    const mapEntry = mappingByJoint.get(m.joint.name);
-    const fromMotor =
-      mapEntry?.class === 'driven' && mapEntry.motor ? regionForMotor(mapEntry.motor) : null;
+    const motorKey = motorKeyFor(m.joint.name);
+    const fromMotor = motorKey ? regionForMotor(motorKey) : null;
     let region: (typeof REGION_ORDER)[number];
     if (fromMotor) region = fromMotor;
     else if (HEAD.has(m.joint.name)) region = 'Kopf';
@@ -191,7 +224,7 @@ export function buildJointPanel(opts: JointPanelOptions): JointPanelHandles {
     'pinky',
   ];
   const rank = (m: MotionEntry): number => {
-    const motor = mappingByJoint.get(m.joint.name)?.motor ?? m.joint.name;
+    const motor = motorKeyFor(m.joint.name) ?? m.joint.name;
     const hit = ORDER_HINT.findIndex((hint) => motor.includes(hint));
     return hit === -1 ? ORDER_HINT.length : hit;
   };
@@ -205,11 +238,15 @@ export function buildJointPanel(opts: JointPanelOptions): JointPanelHandles {
     for (const m of items) {
       const { joint } = m;
       const mapEntry = mappingByJoint.get(joint.name);
+      const motorKey = motorKeyFor(joint.name);
       const wrap = document.createElement('div');
       wrap.className = 'j';
       wrap.dataset.joint = joint.name;
-      if (mapEntry) wrap.dataset.jointClass = mapEntry.class;
-      const label = (mapEntry?.motor && labelsByMotor?.[mapEntry.motor]) || prettyJointName(joint.name);
+      const jointClass = mapEntry?.class ?? (nativeEntryFor(joint.name) ? 'driven' : null);
+      if (jointClass) wrap.dataset.jointClass = jointClass;
+      const label =
+        (motorKey && labelsByMotor?.[motorKey]) ||
+        prettyJointName(motorKey ?? joint.name);
       const [min, max] = uiRange(joint);
       wrap.innerHTML = `
           <div class="row">
@@ -240,6 +277,25 @@ export function buildJointPanel(opts: JointPanelOptions): JointPanelHandles {
     }
   }
 
+  /**
+   * The natural UI range of a joint, narrowed to what the robot may actually be driven to. A
+   * native model states that range per joint (`dof_*`), in radians; the slider speaks degrees, so
+   * the intersection happens in UI degrees. An empty or inverted intersection is not a range: the
+   * slider falls back to the joint's own limits instead of offering nothing.
+   */
+  const naturalUiRange = (joint: RobotModel['joints'][0]): [number, number] => {
+    const [naturalMin, naturalMax] = uiRange(joint);
+    const limit = jointLimits?.[joint.name];
+    if (!nativeEntryFor(joint.name) || !limit) return [naturalMin, naturalMax];
+    const lo = Math.max(naturalMin, toUi(joint, limit.min));
+    const hi = Math.min(naturalMax, toUi(joint, limit.max));
+    if (!(hi > lo)) return [naturalMin, naturalMax];
+    // The slider steps in whole degrees, the same as the motor-limit range does.
+    const rLo = Math.round(lo);
+    const rHi = Math.round(hi);
+    return rHi > rLo ? [rLo, rHi] : [lo, hi];
+  };
+
   const applySliderRange = (joint: RobotModel['joints'][0], input: HTMLInputElement) => {
     const entry = mappingByJoint.get(joint.name);
     if (effectiveMode === 'command' && entry?.class === 'driven' && motorLimits) {
@@ -250,7 +306,7 @@ export function buildJointPanel(opts: JointPanelOptions): JointPanelHandles {
         return;
       }
     }
-    const [min, max] = uiRange(joint);
+    const [min, max] = naturalUiRange(joint);
     input.min = String(min);
     input.max = String(max);
   };
@@ -306,6 +362,15 @@ export function buildJointPanel(opts: JointPanelOptions): JointPanelHandles {
 
   const applyMotorLimits = (limits: MotorLimitMap | null) => {
     motorLimits = limits;
+    for (const m of motions) {
+      const row = getRow(m.joint.name);
+      const input = row?.querySelector('input') as HTMLInputElement | null;
+      if (input) applySliderRange(m.joint, input);
+    }
+  };
+
+  const applyJointLimits = (limits: JointLimitMap | null) => {
+    jointLimits = limits;
     for (const m of motions) {
       const row = getRow(m.joint.name);
       const input = row?.querySelector('input') as HTMLInputElement | null;
@@ -374,9 +439,9 @@ export function buildJointPanel(opts: JointPanelOptions): JointPanelHandles {
 
   const applyLabels = (next: Record<string, string>) => {
     for (const m of motions) {
-      const entry = mappingByJoint.get(m.joint.name);
-      if (entry?.class !== 'driven' || !entry.motor) continue;
-      const label = next[entry.motor];
+      const motorKey = motorKeyFor(m.joint.name);
+      if (!motorKey) continue;
+      const label = next[motorKey];
       const nameEl = getRow(m.joint.name)?.querySelector('.name') as HTMLElement | null;
       if (nameEl && label) nameEl.textContent = label;
     }
@@ -410,10 +475,11 @@ export function buildJointPanel(opts: JointPanelOptions): JointPanelHandles {
     let anyTemperature = false;
     for (const m of visible) {
       const entry = mappingByJoint.get(m.joint.name);
-      const motor = entry?.motor;
+      if (entry && entry.class !== 'driven') continue;
+      const motorKey = motorKeyFor(m.joint.name);
       const row = getRow(m.joint.name);
-      if (!row || !motor) continue;
-      const telemetry = payload[motor];
+      if (!row || !motorKey) continue;
+      const telemetry = payload[motorKey];
       renderTelemetryOnRow(row, telemetry);
       if (telemetry?.temperatureC != null) anyTemperature = true;
     }
@@ -433,6 +499,7 @@ export function buildJointPanel(opts: JointPanelOptions): JointPanelHandles {
     getInput,
     applyMode,
     applyMotorLimits,
+    applyJointLimits,
     applyLabels,
     setJointTelemetry,
   };
