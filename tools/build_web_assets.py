@@ -1,22 +1,41 @@
 #!/usr/bin/env python3
-"""Build the browser assets for the URDF demonstrator.
+"""Build the browser assets for a URDF model.
 
-For every link of the control model the link's visual meshes are baked into
-ONE glTF binary (transform applied, materials kept), so the browser loads 47
-files instead of 395 elements. The kinematic tree goes into model.json.
+For every link of the model the link's visual meshes are baked into ONE glTF
+binary (transform applied, materials kept), so the browser loads one file per
+link instead of one per CAD part. The kinematic tree goes into model.json,
+including the ``<mimic>`` coupling of every joint that carries one.
+
+The defaults build the released control model into web/; a native export is
+built by pointing --urdf, --package-root and --mesh-prefix at it::
+
+    python3 tools/build_web_assets.py
+    python3 tools/build_web_assets.py --urdf <export>/urdf/pib_5s.urdf \\
+        --package-root <export> --mesh-prefix package://pib_5s/ --out <dir>
+
+``--check`` validates the URDF, resolves every mesh reference and writes
+nothing. It reads the URDF with the standard library only, so it also runs
+where trimesh is not installed.
 """
+import argparse
+import hashlib
 import json
 import os
 import sys
 import time
-import numpy as np
-import trimesh
 import xml.etree.ElementTree as ET
 
+import numpy as np
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-URDF = os.path.join(ROOT, "urdf", "pib.control.urdf")
-OUT = os.path.join(ROOT, "web")
-MESH_OUT = os.path.join(OUT, "meshes")
+
+DEFAULT_URDF = os.path.join("urdf", "pib.control.urdf")
+DEFAULT_OUT = "web"
+DEFAULT_MESH_PREFIX = "package://pib/"
+
+
+class BuildError(Exception):
+    """A URDF or mesh problem that stops the build; the message names the file."""
 
 
 def rpy_matrix(r, p, y):
@@ -35,9 +54,146 @@ def vec(text, default=(0, 0, 0)):
     return np.array(parts[:3], float)
 
 
-def main():
-    os.makedirs(MESH_OUT, exist_ok=True)
-    robot = ET.parse(URDF).getroot()
+def absolute(path):
+    """Resolve a command line path: absolute stays, relative is taken from the repo root."""
+    path = os.path.expanduser(str(path))
+    return path if os.path.isabs(path) else os.path.join(ROOT, path)
+
+
+def parse_urdf(path):
+    if not os.path.isfile(path):
+        raise BuildError(f"no URDF at {path}")
+    try:
+        return ET.parse(path).getroot()
+    except ET.ParseError as error:
+        raise BuildError(f"{path}: {error}") from error
+
+
+def mesh_file(filename, mesh_prefix, package_root):
+    """Absolute path of a ``package://`` mesh reference.
+
+    Raises BuildError naming the reference when it is outside ``mesh_prefix`` or
+    when the file is not there, so a wrong prefix never bakes an empty model.
+    """
+    if not filename.startswith(mesh_prefix):
+        raise BuildError(f"mesh {filename} is not under {mesh_prefix}")
+    path = os.path.join(package_root, filename[len(mesh_prefix):])
+    if not os.path.isfile(path):
+        raise BuildError(f"mesh {filename} has no file at {path}")
+    return path
+
+
+def _mimic_number(mimic, attribute, default, joint_name):
+    text = mimic.get(attribute)
+    if text is None:
+        return float(default)
+    try:
+        return float(text)
+    except (TypeError, ValueError):
+        raise BuildError(
+            f"joint {joint_name} has a non-numeric <mimic {attribute}=\"{text}\">"
+        ) from None
+
+
+def mimic_of(joint):
+    """The ``model.json`` mimic entry of one joint, or None when it has no <mimic>."""
+    mimic = joint.find("mimic")
+    if mimic is None:
+        return None
+    name = joint.get("name")
+    master = mimic.get("joint")
+    if not master:
+        raise BuildError(f"joint {name} has a <mimic> without a joint attribute")
+    return {
+        "joint": master,
+        "multiplier": _mimic_number(mimic, "multiplier", 1.0, name),
+        "offset": _mimic_number(mimic, "offset", 0.0, name),
+    }
+
+
+def joint_entry(joint):
+    """One ``model.json`` joint entry, with its coupling only when the URDF has one."""
+    o = joint.find("origin")
+    ax = joint.find("axis")
+    lim = joint.find("limit")
+    entry = {
+        "name": joint.get("name"),
+        "type": joint.get("type"),
+        "parent": joint.find("parent").get("link"),
+        "child": joint.find("child").get("link"),
+        "origin": {"xyz": list(vec(o.get("xyz"))) if o is not None else [0, 0, 0],
+                   "rpy": list(vec(o.get("rpy"))) if o is not None else [0, 0, 0]},
+        "axis": list(vec(ax.get("xyz"), (1, 0, 0))) if ax is not None else [1, 0, 0],
+        "limit": ({"lower": float(lim.get("lower")), "upper": float(lim.get("upper"))}
+                  if lim is not None and lim.get("lower") is not None else None),
+    }
+    mimic = mimic_of(joint)
+    if mimic is not None:
+        entry["mimic"] = mimic
+    return entry
+
+
+def joint_entries(robot):
+    return [joint_entry(joint) for joint in robot.findall("joint")]
+
+
+def check(urdf, mesh_prefix, package_root):
+    """Validate the URDF and resolve every mesh. Returns 0 or 1, writes nothing."""
+    robot = parse_urdf(urdf)
+
+    joints = robot.findall("joint")
+    mimic_joints = [joint for joint in joints if joint.find("mimic") is not None]
+    print(f"{urdf}: {len(robot.findall('link'))} links, {len(joints)} joints, "
+          f"{len(mimic_joints)} mimic")
+
+    problems = []
+    names = {joint.get("name") for joint in joints}
+    for joint in mimic_joints:
+        name = joint.get("name")
+        master = joint.find("mimic").get("joint")
+        if not master:
+            problems.append(f"joint {name} has a <mimic> without a joint attribute")
+        elif master not in names:
+            problems.append(f"joint {name} mimics {master}, which is not a joint")
+        try:
+            mimic_of(joint)
+        except BuildError as error:
+            problems.append(str(error))
+
+    refs = set()
+    resolved = set()
+    for mesh in robot.iter("mesh"):
+        filename = mesh.get("filename")
+        if not filename:
+            problems.append("a <mesh> has no filename")
+            continue
+        refs.add(filename)
+        try:
+            resolved.add(mesh_file(filename, mesh_prefix, package_root))
+        except BuildError as error:
+            problems.append(str(error))
+    print(f"{urdf}: {len(refs)} distinct meshes, {len(resolved)} resolved under {mesh_prefix}")
+
+    sys.stdout.flush()
+    for problem in problems:
+        print(f"  ! {problem}", file=sys.stderr)
+    print("RESULT:", "PASS" if not problems else "FAIL")
+    return 0 if not problems else 1
+
+
+def build(urdf, out, mesh_prefix, package_root):
+    """Bake one GLB per link plus model.json. Needs trimesh, hence the late import."""
+    try:
+        import trimesh
+    except ImportError:
+        raise BuildError(
+            "trimesh is missing and the bake needs it; install it (pip install trimesh) "
+            "or run --check, which reads the URDF with the standard library only"
+        ) from None
+
+    mesh_out = os.path.join(out, "meshes")
+    os.makedirs(mesh_out, exist_ok=True)
+    robot = parse_urdf(urdf)
 
     cache = {}
     total_tris = 0
@@ -51,8 +207,8 @@ def main():
             mesh_el = vis.find("geometry/mesh")
             if mesh_el is None:
                 continue
-            fn = mesh_el.get("filename")
-            path = fn.replace("package://pib/", ROOT + "/")
+            filename = mesh_el.get("filename")
+            path = mesh_file(filename, mesh_prefix, package_root)
             if path not in cache:
                 cache[path] = trimesh.load(path, force="scene", process=False)
             src = cache[path]
@@ -86,25 +242,10 @@ def main():
                 ))
             scene.add_geometry(merged, geom_name=f"{name}_{key[0]}_{key[1]}_{key[2]}",
                                node_name=f"{name}_{key[0]}_{key[1]}_{key[2]}")
-        scene.export(os.path.join(MESH_OUT, f"{name}.glb"))
+        scene.export(os.path.join(mesh_out, f"{name}.glb"))
         links_out.append({"name": name, "mesh": f"meshes/{name}.glb", "parts": len(by_color)})
 
-    joints = []
-    for j in robot.findall("joint"):
-        o = j.find("origin")
-        ax = j.find("axis")
-        lim = j.find("limit")
-        joints.append({
-            "name": j.get("name"),
-            "type": j.get("type"),
-            "parent": j.find("parent").get("link"),
-            "child": j.find("child").get("link"),
-            "origin": {"xyz": list(vec(o.get("xyz"))) if o is not None else [0, 0, 0],
-                       "rpy": list(vec(o.get("rpy"))) if o is not None else [0, 0, 0]},
-            "axis": list(vec(ax.get("xyz"), (1, 0, 0))) if ax is not None else [1, 0, 0],
-            "limit": ({"lower": float(lim.get("lower")), "upper": float(lim.get("upper"))}
-                      if lim is not None and lim.get("lower") is not None else None),
-        })
+    joints = joint_entries(robot)
 
     # the welded-away CAD parts still have names: carry them into the model file
     groups = {}
@@ -116,11 +257,11 @@ def main():
         link["parts"] = groups.get(link["name"], {}).get("members", [link["name"]])
 
     # a stamp so a rebuilt mesh set is not served from the browser cache
-    import hashlib
     stamp = hashlib.sha1()
-    for f in sorted(os.listdir(MESH_OUT)):
-        st = os.stat(os.path.join(MESH_OUT, f))
+    for f in sorted(os.listdir(mesh_out)):
+        st = os.stat(os.path.join(mesh_out, f))
         stamp.update(f"{f}:{st.st_size}:{int(st.st_mtime)}".encode())
+    mimics = sum(1 for joint in joints if "mimic" in joint)
     model = {
         "name": robot.get("name"),
         "build": stamp.hexdigest()[:12],
@@ -128,14 +269,45 @@ def main():
         "joints": joints,
         "stats": {"links": len(links_out), "joints": len(joints), "triangles": total_tris},
     }
-    with open(os.path.join(OUT, "model.json"), "w") as fh:
+    with open(os.path.join(out, "model.json"), "w") as fh:
         json.dump(model, fh, indent=1)
 
-    size = sum(os.path.getsize(os.path.join(MESH_OUT, f)) for f in os.listdir(MESH_OUT))
-    print(f"links written: {len(links_out)} (empty: {links_missing}), joints: {len(joints)}")
+    size = sum(os.path.getsize(os.path.join(mesh_out, f)) for f in os.listdir(mesh_out))
+    print(f"links written: {len(links_out)} (empty: {links_missing}), joints: {len(joints)}, "
+          f"mimic: {mimics}")
     print(f"triangles: {total_tris:,}  |  mesh payload: {size / 1e6:.1f} MB  |  {time.time() - t0:.1f}s")
-    print("written:", os.path.join(OUT, "model.json"))
+    print("written:", os.path.join(out, "model.json"))
+    return 0
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--urdf", default=DEFAULT_URDF,
+                        help=f"URDF to bake (default {DEFAULT_URDF})")
+    parser.add_argument("--out", default=DEFAULT_OUT,
+                        help=f"output directory, model.json plus meshes/ (default {DEFAULT_OUT})")
+    parser.add_argument("--package-root", default=ROOT,
+                        help="directory the mesh prefix resolves against (default the repo root)")
+    parser.add_argument("--mesh-prefix", default=DEFAULT_MESH_PREFIX,
+                        help=f"mesh filename prefix removed before joining the package root "
+                             f"(default {DEFAULT_MESH_PREFIX})")
+    parser.add_argument("--check", action="store_true",
+                        help="validate the URDF and resolve every mesh, write nothing")
+    return parser.parse_args(argv)
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    try:
+        if args.check:
+            return check(absolute(args.urdf), args.mesh_prefix, absolute(args.package_root))
+        return build(absolute(args.urdf), absolute(args.out), args.mesh_prefix,
+                     absolute(args.package_root))
+    except BuildError as error:
+        print(f"build_web_assets: {error}", file=sys.stderr)
+        print("RESULT: FAIL")
+        return 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
