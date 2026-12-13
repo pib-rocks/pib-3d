@@ -29,6 +29,9 @@ jobs:
       - name: meshes resolve
         run: python tools/check_meshes.py
 
+      - name: native model contract
+        run: python tools/test_native_model.py
+
       # The arms must mirror each other. Runs without the meshes: web/model.json carries the
       # geometry the FK needs, so this is cheap enough to gate every push.
       - name: mapping geometry guards
