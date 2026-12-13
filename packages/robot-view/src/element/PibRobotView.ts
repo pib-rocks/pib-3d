@@ -41,6 +41,7 @@ import { applyJointValue, formatJointLabel, fromUi, toUi } from '../joints/math.
 import { wirePicking } from '../interaction/picking.js';
 import { disposeObject3D, OnDemandRenderer } from '../render/onDemand.js';
 import { addFaceHardware, HEAD_LINK } from '../scene/faceHardware.js';
+import { addChestButtons, addMicArray, BODY_LINK } from '../scene/bodyHardware.js';
 import { seedFromModel, wireHandDrag, type DragStatus } from '../interaction/ikDrag.js';
 import { SHADOW_HTML, SHADOW_STYLES } from './template.js';
 import type {
@@ -1100,6 +1101,8 @@ export class PibRobotView extends HTMLElement {
 
       this.linkNodes = linkNodes;
       addFaceHardware(linkNodes.get(HEAD_LINK), () => this.onDemand?.requestRender());
+      addMicArray(linkNodes.get(HEAD_LINK));
+      addChestButtons(linkNodes.get(BODY_LINK));
       ensureFrameLinks(model, linkNodes, partsOf);
       this.kinematic = buildKinematicTree(model, linkNodes);
       this.motions = this.kinematic.motions;
