@@ -1,5 +1,6 @@
 import type { JointMappingDocument, JointMappingEntry } from './mapping.js';
-import { mappingByUrdfJoint, motorRadToModelRad } from './mapping.js';
+import { motorRadToModelRad } from './mapping.js';
+import type { RobotModel } from '../types.js';
 
 export interface JointStateSample {
   names: string[];
@@ -59,52 +60,117 @@ export function applyCouplings(
   return out;
 }
 
+/**
+ * Apply the model's own mimic joints: every joint that carries a `mimic` entry takes
+ * `master * multiplier + offset`. Resolved breadth-first so a follower of a follower still lands,
+ * the same way the URDF evaluator does it.
+ */
+export function applyMimic(
+  values: Record<string, number>,
+  model: RobotModel,
+): Record<string, number> {
+  const followers = model.joints.filter((joint) => joint.mimic);
+  if (!followers.length) return values;
+
+  const resolved = new Set<string>();
+  const out = { ...values };
+  let pending = followers;
+  while (pending.length) {
+    const next: typeof followers = [];
+    for (const joint of pending) {
+      const mimic = joint.mimic!;
+      const source = out[mimic.joint];
+      if (source === undefined && !resolved.has(mimic.joint)) {
+        next.push(joint);
+        continue;
+      }
+      out[joint.name] = (source ?? 0) * mimic.multiplier + mimic.offset;
+      resolved.add(joint.name);
+    }
+    if (next.length === pending.length) {
+      // Unresolvable chain (a cycle or an unknown master): leave the rest at zero.
+      for (const joint of next) out[joint.name] = 0;
+      break;
+    }
+    pending = next;
+  }
+  return out;
+}
+
+/**
+ * Followers come from exactly one authority: the model's mimic entries when the model has any,
+ * otherwise the legacy mapping coupling. Applying both would overwrite one with the other.
+ */
+export function applyModelOrMapping(
+  values: Record<string, number>,
+  model: RobotModel | null,
+  mapping: JointMappingDocument | null,
+): Record<string, number> {
+  if (model?.joints.some((joint) => joint.mimic)) return applyMimic(values, model);
+  if (mapping) return applyCouplings(values, mapping);
+  return values;
+}
+
 export function sampleToModelJoints(
   sample: JointStateSample,
-  mapping: JointMappingDocument,
+  mapping: JointMappingDocument | null,
   previousStampMs: number | null,
+  model: RobotModel | null = null,
 ): SampleToModelResult {
   if (previousStampMs != null && sample.stampMs <= previousStampMs) {
     return { values: {}, unknown: [], dropped: true };
   }
 
-  const byMotor = mappingByMotor(mapping);
+  const byMotor = mapping ? mappingByMotor(mapping) : new Map<string, JointMappingEntry>();
+  const modelJoints = model ? new Set(model.joints.map((j) => j.name)) : null;
   const values: Record<string, number> = {};
   const unknown: string[] = [];
 
   for (let i = 0; i < sample.names.length; i++) {
-    const motor = sample.names[i]!;
-    const motorRad = sample.positions[i]!;
-    const entry = byMotor.get(motor);
-    if (!entry) {
-      unknown.push(motor);
+    const name = sample.names[i]!;
+    const position = sample.positions[i]!;
+    // A sample that already names a model joint (`dof_*`) carries model radians: the native
+    // publisher speaks the model's language, so no motor conversion may touch it.
+    if (modelJoints?.has(name)) {
+      values[name] = position;
       continue;
     }
-    values[entry.urdfJoint] = motorRadToModelRad(entry, motorRad);
+    const entry = byMotor.get(name);
+    if (!entry) {
+      unknown.push(name);
+      continue;
+    }
+    values[entry.urdfJoint] = motorRadToModelRad(entry, position);
   }
 
-  return { values: applyCouplings(values, mapping), unknown, dropped: false };
+  return { values: applyModelOrMapping(values, model, mapping), unknown, dropped: false };
 }
 
-/** Resolve URDF joint keys and motor-name keys to URDF joints in model radians. */
+/**
+ * Resolve URDF joint keys, native model joint names and motor-name keys to model radians, then
+ * derive the followers from the model mimic or - without a native model - from the mapping.
+ */
 export function resolveJointStateMap(
   map: Record<string, number>,
-  mapping: JointMappingDocument,
+  mapping: JointMappingDocument | null,
+  model: RobotModel | null = null,
 ): Record<string, number> {
-  const byMotor = mappingByMotor(mapping);
-  const byUrdf = mappingByUrdfJoint(mapping);
+  const byMotor = mapping ? mappingByMotor(mapping) : new Map<string, JointMappingEntry>();
+  const modelJoints = model ? new Set(model.joints.map((j) => j.name)) : null;
   const out: Record<string, number> = {};
   for (const [key, value] of Object.entries(map)) {
+    if (modelJoints?.has(key)) {
+      out[key] = value;
+      continue;
+    }
     const motorEntry = byMotor.get(key);
     if (motorEntry) {
       out[motorEntry.urdfJoint] = motorRadToModelRad(motorEntry, value);
-    } else if (byUrdf.has(key)) {
-      out[key] = value;
-    } else {
-      out[key] = value;
+      continue;
     }
+    out[key] = value;
   }
-  return applyCouplings(out, mapping);
+  return applyModelOrMapping(out, model, mapping);
 }
 
 export type LiveFrameCallback = (values: Record<string, number>) => void;
@@ -135,7 +201,8 @@ export class LiveJointInterpolator {
 
   pushSample(
     sample: JointStateSample,
-    mapping: JointMappingDocument,
+    mapping: JointMappingDocument | null,
+    model: RobotModel | null = null,
   ): { dropped: boolean; values: Record<string, number> } {
     // A robot clock that jumped backwards once (NTP step, ROS time reset) would otherwise drop
     // every later sample: the interpolation would freeze for the rest of the session. A second of
@@ -147,6 +214,7 @@ export class LiveJointInterpolator {
       sample,
       mapping,
       this.previousStampMs,
+      model,
     );
     if (dropped) return { dropped: true, values: {} };
 

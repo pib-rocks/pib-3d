@@ -11,6 +11,16 @@ export interface JointLimit {
   upper: number;
 }
 
+/**
+ * A joint that follows another one: URDF `<mimic joint="..." multiplier="..." offset="..."/>`.
+ * The follower has no motor of its own; its angle is derived from the master.
+ */
+export interface JointMimic {
+  joint: string;
+  multiplier: number;
+  offset: number;
+}
+
 export interface ModelJoint {
   name: string;
   type: string;
@@ -19,6 +29,7 @@ export interface ModelJoint {
   origin: { xyz: number[]; rpy: number[] };
   axis: number[];
   limit?: JointLimit;
+  mimic?: JointMimic;
 }
 
 export interface RobotModel {
