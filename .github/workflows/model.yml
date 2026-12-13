@@ -32,6 +32,11 @@ jobs:
       - name: native model contract
         run: python tools/test_native_model.py
 
+      # The builder keeps trimesh out of --check and out of the model.json writer, so
+      # this gates the model.json contract on a job that installs numpy only.
+      - name: web asset contract
+        run: python tools/test_build_web_assets.py
+
       # The arms must mirror each other. Runs without the meshes: web/model.json carries the
       # geometry the FK needs, so this is cheap enough to gate every push.
       - name: mapping geometry guards
