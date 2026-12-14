@@ -9,10 +9,12 @@ import {
 import type { RobotModel } from '../src/types.js';
 
 const loadAsync = vi.fn();
+const setMeshoptDecoder = vi.fn();
 
 vi.mock('three/addons/loaders/GLTFLoader.js', () => ({
   GLTFLoader: class {
     loadAsync = loadAsync;
+    setMeshoptDecoder = setMeshoptDecoder;
   },
 }));
 
@@ -38,6 +40,7 @@ describe('model and mesh cache', () => {
   beforeEach(() => {
     clearModelCache();
     loadAsync.mockReset();
+    setMeshoptDecoder.mockReset();
     loadAsync.mockImplementation(async () => ({ scene: makeGltfScene() }));
     vi.stubGlobal(
       'fetch',
@@ -60,6 +63,7 @@ describe('model and mesh cache', () => {
     await loadLinkMeshes(loadedB, modelUrl, () => {});
 
     expect(fetch).toHaveBeenCalledTimes(1);
+    expect(setMeshoptDecoder).toHaveBeenCalledTimes(2);
     expect(loadAsync).toHaveBeenCalledTimes(2);
     const armUrl = meshUrl(miniModel, miniModel.links[1]!, modelUrl);
     const rootUrl = meshUrl(miniModel, miniModel.links[0]!, modelUrl);

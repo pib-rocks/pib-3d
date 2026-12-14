@@ -13,15 +13,26 @@ built by pointing --urdf, --package-root and --mesh-prefix at it::
     python3 tools/build_web_assets.py --urdf <export>/urdf/pib_5s.urdf \\
         --package-root <export> --mesh-prefix package://pib_5s/ --out <dir>
 
+Once the GLBs are written they are simplified and meshopt-compressed in place by
+``tools/optimize_web_meshes.mjs`` (about 35 MB -> 3 MB). That step needs Node and
+the dependencies of ``tools/package.json``::
+
+    npm install --prefix tools
+
+``--no-optimize`` skips it and ships the uncompressed bake.
+
 ``--check`` validates the URDF, resolves every mesh reference and writes
 nothing. It reads the URDF with the standard library only, so it also runs
-where trimesh is not installed.
+where trimesh — and Node — are not installed.
 """
 import argparse
 import hashlib
 import json
 import os
+import shutil
+import subprocess
 import sys
+import tempfile
 import time
 import xml.etree.ElementTree as ET
 
@@ -32,6 +43,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_URDF = os.path.join("urdf", "pib.control.urdf")
 DEFAULT_OUT = "web"
 DEFAULT_MESH_PREFIX = "package://pib/"
+
+# the Node side of the build: the optimizer, and the modules it imports
+OPTIMIZER = os.path.join(ROOT, "tools", "optimize_web_meshes.mjs")
+TOOLS_NODE_MODULES = os.path.join(ROOT, "tools", "node_modules")
+OPTIMIZER_PACKAGES = ("@gltf-transform", "meshoptimizer")
+NPM_INSTALL = "npm install --prefix tools"
 
 
 class BuildError(Exception):
@@ -181,7 +198,53 @@ def check(urdf, mesh_prefix, package_root):
     return 0 if not problems else 1
 
 
-def build(urdf, out, mesh_prefix, package_root):
+def optimize_meshes(mesh_out):
+    """Simplify and meshopt-compress the baked GLBs in place. Needs Node, hence the late check.
+
+    Returns the optimizer's JSON report, or None when the report could not be
+    read back (the meshes are still optimized; only the numbers are missing).
+    """
+    node = shutil.which("node")
+    if node is None:
+        raise BuildError(
+            "the mesh optimizer needs Node, and `node` is not on PATH; install Node 20+ "
+            "or run with --no-optimize to ship uncompressed GLBs"
+        )
+    if not os.path.isfile(OPTIMIZER):
+        raise BuildError(f"the mesh optimizer is missing at {OPTIMIZER}")
+    missing = [pkg for pkg in OPTIMIZER_PACKAGES
+               if not os.path.isdir(os.path.join(TOOLS_NODE_MODULES, pkg))]
+    if missing:
+        raise BuildError(
+            f"the mesh optimizer needs {', '.join(missing)} in {TOOLS_NODE_MODULES}; "
+            f"install the Node dependencies with `{NPM_INSTALL}`, "
+            f"or run with --no-optimize to ship uncompressed GLBs"
+        )
+
+    t0 = time.time()
+    with tempfile.TemporaryDirectory(prefix="pib-meshopt-") as tmp:
+        report_path = os.path.join(tmp, "report.json")
+        try:
+            result = subprocess.run(
+                [node, OPTIMIZER, "--dir", mesh_out, "--report", report_path],
+                cwd=ROOT,
+            )
+        except OSError as error:
+            raise BuildError(f"could not run the mesh optimizer: {error}") from error
+        if result.returncode != 0:
+            raise BuildError(
+                f"the mesh optimizer failed with exit {result.returncode} on {mesh_out}; "
+                "the GLBs may be half rewritten, rebuild with --no-optimize to get the raw ones"
+            )
+        print(f"optimized: {mesh_out}  |  {time.time() - t0:.1f}s")
+        try:
+            with open(report_path) as fh:
+                return json.load(fh)
+        except (OSError, ValueError):
+            return None
+
+
+def build(urdf, out, mesh_prefix, package_root, optimize=True):
     """Bake one GLB per link plus model.json. Needs trimesh, hence the late import."""
     try:
         import trimesh
@@ -245,7 +308,14 @@ def build(urdf, out, mesh_prefix, package_root):
         scene.export(os.path.join(mesh_out, f"{name}.glb"))
         links_out.append({"name": name, "mesh": f"meshes/{name}.glb", "parts": len(by_color)})
 
+    # shrink the bake before it is stamped, so the stamp covers what is shipped
+    report = optimize_meshes(mesh_out) if optimize else None
+    baked_tris = total_tris
+    if report is not None:
+        total_tris = report.get("totals", {}).get("trianglesAfter", baked_tris)
+
     joints = joint_entries(robot)
+
 
     # the welded-away CAD parts still have names: carry them into the model file
     groups = {}
@@ -275,7 +345,12 @@ def build(urdf, out, mesh_prefix, package_root):
     size = sum(os.path.getsize(os.path.join(mesh_out, f)) for f in os.listdir(mesh_out))
     print(f"links written: {len(links_out)} (empty: {links_missing}), joints: {len(joints)}, "
           f"mimic: {mimics}")
-    print(f"triangles: {total_tris:,}  |  mesh payload: {size / 1e6:.1f} MB  |  {time.time() - t0:.1f}s")
+    if total_tris != baked_tris:
+        print(f"triangles: {baked_tris:,} baked -> {total_tris:,} shipped  |  "
+              f"mesh payload: {size / 1e6:.1f} MB  |  {time.time() - t0:.1f}s")
+    else:
+        print(f"triangles: {total_tris:,}  |  mesh payload: {size / 1e6:.1f} MB  |  "
+              f"{time.time() - t0:.1f}s")
     print("written:", os.path.join(out, "model.json"))
     return 0
 
@@ -293,6 +368,9 @@ def parse_args(argv=None):
                              f"(default {DEFAULT_MESH_PREFIX})")
     parser.add_argument("--check", action="store_true",
                         help="validate the URDF and resolve every mesh, write nothing")
+    parser.add_argument("--no-optimize", action="store_true",
+                        help="ship the raw bake; skip the meshopt compression step "
+                             "(which needs node and `npm install --prefix tools`)")
     return parser.parse_args(argv)
 
 
@@ -302,7 +380,7 @@ def main(argv=None):
         if args.check:
             return check(absolute(args.urdf), args.mesh_prefix, absolute(args.package_root))
         return build(absolute(args.urdf), absolute(args.out), args.mesh_prefix,
-                     absolute(args.package_root))
+                     absolute(args.package_root), optimize=not args.no_optimize)
     except BuildError as error:
         print(f"build_web_assets: {error}", file=sys.stderr)
         print("RESULT: FAIL")

@@ -1,0 +1,22 @@
+{
+  "name": "@pib/web-mesh-tools",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Node side of tools/build_web_assets.py: simplify + meshopt-compress the baked GLBs",
+  "type": "module",
+  "bin": {
+    "optimize-web-meshes": "./optimize_web_meshes.mjs"
+  },
+  "scripts": {
+    "optimize": "node optimize_web_meshes.mjs"
+  },
+  "dependencies": {
+    "@gltf-transform/core": "^4.1.1",
+    "@gltf-transform/extensions": "^4.1.1",
+    "@gltf-transform/functions": "^4.1.1",
+    "meshoptimizer": "^0.22.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -47,6 +47,7 @@ jobs:
       - name: bake the meshes
         run: |
           pip install numpy trimesh
+          npm ci --prefix tools
           python tools/build_web_assets.py
 
       - name: pack the model
