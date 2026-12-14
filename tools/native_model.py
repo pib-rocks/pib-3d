@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Validate the native pib_5s URDF export, inject the finger mimic couplings
-and write the joint catalogue.
+"""Validate a native PIB URDF export, inject the finger mimic couplings and
+write the joint catalogue.
 
 The native export is the CAD URDF as delivered: 45 links, 44 revolute joints,
 one root, every joint named ``dof_<stable key>``. 26 of those joints are the
@@ -10,14 +10,30 @@ motion is a fixed fraction of the knuckle they sit behind. The export carries no
 couplings (8 PIP at 13/18, 8 DIP at 8/18), leaves the two thumb tip hinges free
 and records the geometry of all 44 joints in one catalogue next to the model.
 
+The export differs between variants only in the package name its meshes are
+resolved under and in the variant label written to the catalogue, so both are
+arguments: ``--package-name`` (default ``pib_5s``) and ``--variant`` (default
+``pib5advanced``). The EDU export uses ``--package-name pib --variant pib5edu``.
+
 Nothing here is hand-typed geometry: every origin, axis and limit is read from
 the URDF that is validated.
+
+Advanced (default package name and variant):
 
     python3 tools/native_model.py --urdf <export>/urdf/pib_5s.urdf \\
         --package <export> \\
         --out-urdf urdf/pib_5s.generated.urdf \\
         --out-catalogue joints/pib5s.catalogue.json
     python3 tools/native_model.py --urdf <export>/urdf/pib_5s.urdf --check
+
+EDU (``package://pib/meshes/`` in the export):
+
+    python3 tools/native_model.py --urdf <export>/urdf/pib.urdf \\
+        --package <export> --package-name pib --variant pib5edu \\
+        --out-urdf urdf/pib_edu.generated.urdf \\
+        --out-catalogue joints/pib5edu.catalogue.json
+    python3 tools/native_model.py --urdf <export>/urdf/pib.urdf \\
+        --package <export> --package-name pib --variant pib5edu --check
 
 ``--check`` validates only and exits 0 or 1. The source URDF is only read; this
 tool never rewrites it.
@@ -39,9 +55,14 @@ EXPECTED_JOINTS = 44
 EXPECTED_DRIVEN = 26
 EXPECTED_FOLLOWERS = 18
 
-PACKAGE = "pib_5s"
-MESH_PREFIX = f"package://{PACKAGE}/meshes/"
+DEFAULT_PACKAGE_NAME = "pib_5s"
+DEFAULT_VARIANT = "pib5advanced"
 MESH_SUFFIXES = (".stl", ".glb")
+
+
+def mesh_prefix(package_name):
+    """The ``package://`` prefix every mesh filename of an export must carry."""
+    return f"package://{package_name}/meshes/"
 
 # The 26 stable keys, same list and order as PIB5ADVANCED_MOTORS in
 # packages/robot-view/src/joints/mapping.ts (which follows
@@ -84,7 +105,6 @@ DIP_RATIO = "8/18"
 NO_RATIO = "0"
 
 SCHEMA_VERSION = 1
-VARIANT = "pib5advanced"
 
 
 class ModelError(Exception):
@@ -142,12 +162,16 @@ def follower_specs():
 class NativeModel:
     """The validated export, plus everything the catalogue and the model need."""
 
-    def __init__(self, path, text, root, package):
+    def __init__(self, path, text, root, package, package_name=DEFAULT_PACKAGE_NAME,
+                 variant=DEFAULT_VARIANT):
         self.path = pathlib.Path(path)
         self.text = text
         self.root = root
         self.package = pathlib.Path(package) if package else None
-        self.name = root.get("name") or PACKAGE
+        self.package_name = package_name
+        self.variant = variant
+        self.mesh_prefix = mesh_prefix(package_name)
+        self.name = root.get("name") or package_name
         self.links = {}
         self.joints = {}
         self.warnings = []
@@ -359,8 +383,8 @@ class NativeModel:
             if not filename:
                 problems.append(f"{owner}: a <mesh> has no filename")
                 continue
-            if not filename.startswith(MESH_PREFIX):
-                problems.append(f"{owner}: mesh {filename} is not under {MESH_PREFIX}")
+            if not filename.startswith(self.mesh_prefix):
+                problems.append(f"{owner}: mesh {filename} is not under {self.mesh_prefix}")
                 continue
             if not filename.lower().endswith(MESH_SUFFIXES):
                 problems.append(f"{owner}: mesh {filename} is not a .stl or .glb file")
@@ -369,7 +393,7 @@ class NativeModel:
             if scale is not None and not _is_identity_scale(scale):
                 problems.append(f"{owner}: mesh {filename} has scale '{scale}', expected 1 1 1")
                 continue
-            relative = filename[len(f"package://{PACKAGE}/"):]
+            relative = filename[len(f"package://{self.package_name}/"):]
             self.mesh_files.add(relative)
             if self.package is not None and not (self.package / relative).is_file():
                 problems.append(
@@ -405,7 +429,7 @@ def _name_list(names):
     return f" ({shown})"
 
 
-def load(path, package=None):
+def load(path, package=None, package_name=DEFAULT_PACKAGE_NAME, variant=DEFAULT_VARIANT):
     """Read and validate the export at ``path``."""
     path = pathlib.Path(path)
     if not path.is_file():
@@ -415,7 +439,7 @@ def load(path, package=None):
     root = ET.fromstring(text, parser=parser)
     if root.tag != "robot":
         raise ModelError([f"{path.name} has root <{root.tag}>, expected <robot>"])
-    model = NativeModel(path, text, root, package)
+    model = NativeModel(path, text, root, package, package_name, variant)
     model.check()
     return model
 
@@ -500,7 +524,7 @@ def build_catalogue(model):
 
     return {
         "schemaVersion": SCHEMA_VERSION,
-        "variant": VARIANT,
+        "variant": model.variant,
         "source": {"urdf": model.source_label(), "sha256": model.sha256()},
         "joints": joints,
         "followers": followers,
@@ -521,12 +545,13 @@ def summary(model):
     roots = [name for name in model.links if name not in set(_all_children(model.root))]
     return [
         f"native model: {model.source_label()}",
+        f"  variant: {model.variant}, package {model.package_name}",
         f"  {len(model.links)} links, {len(model.joints)} joints, "
         f"{len(DRIVEN_KEYS)} driven, {len(specs)} followers",
         f"  root: {roots[0]}",
         f"  mimic: {pip + dip} to inject ({pip} PIP {PIP_RATIO}, {dip} DIP {DIP_RATIO}), "
         f"{thumb} thumb IP free",
-        f"  meshes: {len(model.mesh_files)} distinct, prefix {MESH_PREFIX}",
+        f"  meshes: {len(model.mesh_files)} distinct, prefix {model.mesh_prefix}",
         f"  sha256: {model.sha256()}",
     ]
 
@@ -543,8 +568,19 @@ def resolve(path):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--urdf", required=True, help="native pib_5s URDF export")
+    parser.add_argument("--urdf", required=True, help="native URDF export")
     parser.add_argument("--package", help="export package root, used to resolve the mesh files")
+    parser.add_argument(
+        "--package-name",
+        default=DEFAULT_PACKAGE_NAME,
+        help="ROS package the export's meshes are resolved under, "
+        f"i.e. package://<name>/meshes/ (default {DEFAULT_PACKAGE_NAME})",
+    )
+    parser.add_argument(
+        "--variant",
+        default=DEFAULT_VARIANT,
+        help=f"variant label written to the catalogue (default {DEFAULT_VARIANT})",
+    )
     parser.add_argument("--out-urdf", help="write the model with the injected mimic joints here")
     parser.add_argument("--out-catalogue", help="write the joint catalogue here")
     parser.add_argument("--check", action="store_true", help="validate only, write nothing")
@@ -554,7 +590,7 @@ def main(argv=None):
         parser.error("nothing to do: pass --check, --out-urdf or --out-catalogue")
 
     try:
-        model = load(args.urdf, args.package)
+        model = load(args.urdf, args.package, args.package_name, args.variant)
     except ModelError as error:
         for problem in error.problems:
             print(f"native model: {problem}", file=sys.stderr)
