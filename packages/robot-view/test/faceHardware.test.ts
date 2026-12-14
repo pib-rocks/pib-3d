@@ -132,6 +132,37 @@ describe('headMatchesFace', () => {
     expect(headMatchesFace(headLink(10))).toBe(false);
     expect(headMatchesFace(new THREE.Group())).toBe(false);
   });
+
+  it('accepts the native pib5edu pitched head frame and aligns face-hardware with it', async () => {
+    stubCanvas();
+    const eduBounds = { min: [-115.8, -143.5, -60.0], max: [115.8, 37.4, 167.8] };
+    const size = [0, 1, 2].map((i) => (eduBounds.max[i]! - eduBounds.min[i]!) / 1000);
+    const centre = [0, 1, 2].map((i) => (eduBounds.max[i]! + eduBounds.min[i]!) / 2000);
+    const geom = new THREE.BoxGeometry(size[0], size[1], size[2]);
+    geom.translate(centre[0]!, centre[1]!, centre[2]!);
+    const eduHead = new THREE.Group();
+    eduHead.name = HEAD_LINK;
+    const mesh = new THREE.Mesh(geom, new THREE.MeshStandardMaterial());
+    mesh.userData.link = HEAD_LINK;
+    eduHead.userData.link = HEAD_LINK;
+    eduHead.add(mesh);
+
+    expect(headMatchesFace(eduHead)).toBe(true);
+    const group = addFaceHardware(eduHead, () => {}, async () => fakeSource([Infinity]))!;
+    expect(group).not.toBeNull();
+    eduHead.updateMatrixWorld(true);
+    const eyes = group.getObjectByName('face-eyes') as THREE.Mesh;
+    const worldNormal = new THREE.Vector3(0, 0, 1).applyQuaternion(
+      eyes.getWorldQuaternion(new THREE.Quaternion()),
+    );
+    // Rotated +45 deg around X from -Y -> (0, -cos(45°), -sin(45°))
+    expect(worldNormal.x).toBeCloseTo(0, 6);
+    expect(worldNormal.y).toBeCloseTo(-Math.SQRT1_2, 5);
+    expect(worldNormal.z).toBeCloseTo(-Math.SQRT1_2, 5);
+    // Shifted -41.5 mm in X relative to control head frame
+    const worldPos = eyes.getWorldPosition(new THREE.Vector3());
+    expect(worldPos.x * 1000).toBeCloseTo(FACE.screen.x - 41.5, 2);
+  });
 });
 
 describe('EyesPlayer', () => {

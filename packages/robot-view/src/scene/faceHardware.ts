@@ -69,6 +69,24 @@ const WINDOW_OVERLAP = 1.04;
 
 const TOLERANCE_MM = 3;
 
+interface FrameCandidate {
+  bounds: { min: readonly [number, number, number]; max: readonly [number, number, number] };
+  matrix: () => THREE.Matrix4;
+}
+
+const HEAD_FRAMES: readonly FrameCandidate[] = [
+  {
+    bounds: FACE.headBounds,
+    matrix: () => new THREE.Matrix4(),
+  },
+  {
+    // Native pib5edu export: the head shell is shifted -41.5 mm in X and pitched +45 deg around X.
+    bounds: { min: [-115.8, -143.5, -60.0], max: [115.8, 37.4, 167.8] },
+    matrix: () =>
+      new THREE.Matrix4().makeTranslation(mm(-41.5), 0, 0).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 4)),
+  },
+];
+
 /** One decoded frame of the eye animation. */
 export interface EyeFrame {
   draw(ctx: CanvasRenderingContext2D, width: number, height: number): void;
@@ -214,16 +232,31 @@ function linkBoundsMm(linkNode: THREE.Object3D): THREE.Box3 {
   return box.isEmpty() ? box : new THREE.Box3(box.min.multiplyScalar(1000), box.max.multiplyScalar(1000));
 }
 
-/** True when the loaded head is the one FACE was measured on. */
-export function headMatchesFace(linkNode: THREE.Object3D): boolean {
-  const box = linkBoundsMm(linkNode);
-  if (box.isEmpty()) return false;
-  const { min, max } = FACE.headBounds;
+function boundsMatch(
+  box: THREE.Box3,
+  bounds: { min: readonly [number, number, number]; max: readonly [number, number, number] },
+): boolean {
+  const { min, max } = bounds;
   return [0, 1, 2].every(
     (i) =>
       Math.abs(box.min.getComponent(i) - min[i]!) <= TOLERANCE_MM &&
       Math.abs(box.max.getComponent(i) - max[i]!) <= TOLERANCE_MM,
   );
+}
+
+/** Rigid transform from the measured FACE frame to `linkNode`'s own frame, or null when unmatched. */
+export function matchHeadFrame(linkNode: THREE.Object3D): THREE.Matrix4 | null {
+  const box = linkBoundsMm(linkNode);
+  if (box.isEmpty()) return null;
+  for (const candidate of HEAD_FRAMES) {
+    if (boundsMatch(box, candidate.bounds)) return candidate.matrix();
+  }
+  return null;
+}
+
+/** True when the loaded head matches any measured FACE frame (control/advanced or native edu). */
+export function headMatchesFace(linkNode: THREE.Object3D): boolean {
+  return matchHeadFrame(linkNode) !== null;
 }
 
 /** Turns a plane (normal +Z, up +Y) to face out of pib's face (-Y) with its up along +Z. */
@@ -308,7 +341,8 @@ export function addFaceHardware(
   if (!linkNode) return null;
   const existing = linkNode.getObjectByName(FACE_HARDWARE_NAME);
   if (existing) return existing as THREE.Group;
-  if (!headMatchesFace(linkNode)) {
+  const frame = matchHeadFrame(linkNode);
+  if (!frame) {
     console.warn('robot-view: head geometry differs from the measured face; display and camera not drawn');
     return null;
   }
@@ -331,6 +365,7 @@ export function addFaceHardware(
   void player.start(loadEyes);
 
   const group = buildFaceHardware(texture);
+  group.applyMatrix4(frame);
   linkNode.add(group);
   return group;
 }
