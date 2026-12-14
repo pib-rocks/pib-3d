@@ -44,9 +44,11 @@ Removed, by category:
   (0 rad = flap out, −90° = flush). A control model should rest closed, so the
   joint origin absorbs the −90°: **0° = flush, +90° = open**. Closed depth is
   0.209 m, open 0.359 m.
-- **Four duplicate parts dropped.** `C65_Bracket_Outer_Shoulder` and
-  `C68_Inner_Ring_Outer_Shoulder` sat twice at exactly the same pose, a
-  leftover of the exporter's loop handling.
+- **Loop-closure copies dropped.** The exporter's loop handling repeats some
+  parts at exactly the same pose; the reducer keeps one of each, comparing mesh,
+  position and orientation. `C65_Bracket_Outer_Shoulder` is not such a copy:
+  each shoulder has two, sharing an origin but turned 180° (the top and the
+  bottom bracket), and both are kept.
 
 ## The model that is left
 

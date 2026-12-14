@@ -55,8 +55,13 @@ export function disposeObject3D(root: THREE.Object3D): void {
     if (mesh.isMesh) {
       mesh.geometry?.dispose();
       const mats = mesh.material;
-      if (Array.isArray(mats)) mats.forEach((m) => m.dispose());
-      else mats?.dispose();
+      // A material's map (the face screen's eye texture) is not freed by material.dispose().
+      const disposeMaterial = (m: THREE.Material): void => {
+        (m as THREE.MeshBasicMaterial).map?.dispose();
+        m.dispose();
+      };
+      if (Array.isArray(mats)) mats.forEach(disposeMaterial);
+      else if (mats) disposeMaterial(mats);
     }
   });
 }
