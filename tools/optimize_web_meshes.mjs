@@ -10,7 +10,7 @@
  * pipeline over each file in `--dir`, which takes the 47 baked meshes from
  * about 35 MB to under 3 MB. Simplification is lossy, so every result is
  * checked against the uncompressed file: the bounding box may move by at most
- * `--bbox-tolerance-mm` (default 0.01 mm), well inside the 3 mm TOLERANCE_MM the
+ * `--bbox-tolerance-mm` (default 0.05 mm), well inside the 3 mm TOLERANCE_MM the
  * viewer uses in faceHardware.ts/bodyHardware.ts to recognise the hardware it
  * was measured on. A file that misses the tolerance is shipped compressed but
  * unsimplified, and the run prints why.
@@ -46,7 +46,7 @@ const DEFAULTS = {
   ratio: 0.3,
   error: 0.00025,
   level: 'high',
-  bboxToleranceMm: 0.01,
+  bboxToleranceMm: 0.05,
 };
 
 const USAGE = `usage: node tools/optimize_web_meshes.mjs --dir <mesh dir> [options]

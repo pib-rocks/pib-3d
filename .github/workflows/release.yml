@@ -11,6 +11,12 @@ on:
       tag:
         description: "Existing tag to build the artifacts for"
         required: true
+      advanced_export_url:
+        description: "Optional download URL of the pib5advanced CAD export (.zip)"
+        required: false
+      edu_export_url:
+        description: "Optional download URL of the pib5edu CAD export (.zip)"
+        required: false
 
 permissions:
   contents: write
@@ -18,6 +24,13 @@ permissions:
 jobs:
   package:
     runs-on: ubuntu-latest
+    env:
+      # The native bundles are optional: they need the two CAD exports, which are not in git.
+      # A secret (or a workflow_dispatch input) supplies the download URL; without both the
+      # release is exactly the control model it always was. `github.event.inputs` is empty on
+      # a tag push, which is what makes the `||` fall back to the secret.
+      PIB_ADVANCED_EXPORT_URL: ${{ github.event.inputs.advanced_export_url || secrets.PIB_ADVANCED_EXPORT_URL }}
+      PIB_EDU_EXPORT_URL: ${{ github.event.inputs.edu_export_url || secrets.PIB_EDU_EXPORT_URL }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -60,14 +73,55 @@ jobs:
           sha256sum "robot-model-$TAG.zip" > "robot-model-$TAG.zip.sha256"
           echo "zip=$RUNNER_TEMP/robot-model-$TAG.zip" >> "$GITHUB_OUTPUT"
 
+      # Only runs when both export URLs are set. The two archives are hash-pinned inside
+      # tools/build_native_bundles.py, so a changed export fails the release instead of
+      # shipping quietly. numpy, trimesh and tools/node_modules come from the bake step.
+      - name: build the native bundles
+        if: env.PIB_ADVANCED_EXPORT_URL != '' && env.PIB_EDU_EXPORT_URL != ''
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          set -eu
+          pip install numpy trimesh
+          mkdir -p "$RUNNER_TEMP/native-sources"
+          curl --fail --location --silent --show-error \
+            --output "$RUNNER_TEMP/native-sources/pib_advanced_2026-12-12_STL.zip" \
+            "$PIB_ADVANCED_EXPORT_URL"
+          curl --fail --location --silent --show-error \
+            --output "$RUNNER_TEMP/native-sources/pib_edu_URDF_2026-12-14_Zero_STL.zip" \
+            "$PIB_EDU_EXPORT_URL"
+          python tools/build_native_bundles.py \
+            --version "$TAG" \
+            --advanced "$RUNNER_TEMP/native-sources/pib_advanced_2026-12-12_STL.zip" \
+            --edu "$RUNNER_TEMP/native-sources/pib_edu_URDF_2026-12-14_Zero_STL.zip" \
+            --out-dir "$RUNNER_TEMP/native"
+
+      - name: render the release notes
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: python tools/release_notes.py --tag "$TAG" --out "$RUNNER_TEMP/release-notes.md"
+
       - name: upload to the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes "pib-robot-view and the robot model for $TAG"
+          set -eu
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
+          else
+            gh release create "$TAG" --title "$TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
+          fi
           gh release upload "$TAG" \
             "${{ steps.pack.outputs.tgz }}" \
             "${{ steps.model.outputs.zip }}" \
             "${{ steps.model.outputs.zip }}.sha256" \
             --clobber
+          # Same notes edit on every run, so re-running a release does not clobber the
+          # archives uploaded before it (gh release edit leaves assets alone).
+          for variant in pib5advanced pib5edu; do
+            archive="$RUNNER_TEMP/native/robot-model-$TAG-$variant.zip"
+            if [ -f "$archive" ]; then
+              gh release upload "$TAG" "$archive" "$archive.sha256" --clobber
+            fi
+          done
