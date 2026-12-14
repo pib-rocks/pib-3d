@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { PIB_EYES_GIF } from './pibEyesGif.js';
+
+/** Default runtime URL for the externalized animated eyes GIF asset. */
+export const DEFAULT_EYES_URL = './assets/pib-eyes.gif';
 
 /**
  * pib's face display and OAK-D Lite camera, drawn by the viewer.
@@ -86,7 +88,11 @@ export interface EyeFrameSource {
  * animation; a browser without it gets the first frame as a still image.
  */
 export async function gifFrameSource(url: string): Promise<EyeFrameSource | null> {
-  const data = await (await fetch(url)).arrayBuffer();
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`eyes GIF (${url}): HTTP ${response.status}`);
+  }
+  const data = await response.arrayBuffer();
   if (typeof ImageDecoder !== 'undefined') {
     const decoder = new ImageDecoder({ data, type: 'image/gif' });
     // selectedTrack stays null until tracks.ready; completed alone is not enough (Chrome).
@@ -297,7 +303,7 @@ function buildFaceHardware(texture: THREE.CanvasTexture): THREE.Group {
 export function addFaceHardware(
   linkNode: THREE.Object3D | undefined,
   onFrame: () => void = () => {},
-  loadEyes: () => Promise<EyeFrameSource | null> = () => gifFrameSource(PIB_EYES_GIF),
+  loadEyes: () => Promise<EyeFrameSource | null> = () => gifFrameSource(DEFAULT_EYES_URL),
 ): THREE.Group | null {
   if (!linkNode) return null;
   const existing = linkNode.getObjectByName(FACE_HARDWARE_NAME);

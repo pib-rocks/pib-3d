@@ -40,8 +40,8 @@ import {
 import { applyJointValue, formatJointLabel, fromUi, toUi } from '../joints/math.js';
 import { wirePicking } from '../interaction/picking.js';
 import { disposeObject3D, OnDemandRenderer } from '../render/onDemand.js';
-import { addFaceHardware, HEAD_LINK } from '../scene/faceHardware.js';
-import { addChestButtons, addMicArray, BODY_LINK } from '../scene/bodyHardware.js';
+import { addFaceHardware, DEFAULT_EYES_URL, gifFrameSource, HEAD_LINK } from '../scene/faceHardware.js';
+import { addChestButtons, addMicArray, BODY_LINK, DEFAULT_HARDWARE_URL } from '../scene/bodyHardware.js';
 import { seedFromModel, wireHandDrag, type DragStatus } from '../interaction/ikDrag.js';
 import { SHADOW_HTML, SHADOW_STYLES } from './template.js';
 import type {
@@ -88,6 +88,8 @@ export class PibRobotView extends HTMLElement {
       'show-controls',
       'ik-url',
       'poses-url',
+      'eyes-url',
+      'hardware-url',
     ];
   }
 
@@ -108,6 +110,8 @@ export class PibRobotView extends HTMLElement {
   private _modelUrl = './model.json';
   private _mappingUrl = './mapping.json';
   private _catalogueUrl = '';
+  private _eyesUrl = DEFAULT_EYES_URL;
+  private _hardwareUrl = DEFAULT_HARDWARE_URL;
   private _model: RobotModel | null = null;
   private _catalogue: JointCatalogue | null = null;
   private _jointStates: Record<string, number> = {};
@@ -178,6 +182,12 @@ export class PibRobotView extends HTMLElement {
     if (this.hasAttribute('catalogue-url')) {
       this._catalogueUrl = this.getAttribute('catalogue-url')!;
     }
+    if (this.hasAttribute('eyes-url')) {
+      this._eyesUrl = this.getAttribute('eyes-url')!;
+    }
+    if (this.hasAttribute('hardware-url')) {
+      this._hardwareUrl = this.getAttribute('hardware-url')!;
+    }
     if (this.hasAttribute('mode')) {
       this._mode = this.getAttribute('mode') as ViewerMode;
     }
@@ -200,6 +210,12 @@ export class PibRobotView extends HTMLElement {
       if (this.isConnected) void this.load();
     } else if (name === 'catalogue-url') {
       this._catalogueUrl = value ?? '';
+      if (this.isConnected) void this.load();
+    } else if (name === 'eyes-url') {
+      this._eyesUrl = value ?? DEFAULT_EYES_URL;
+      if (this.isConnected) void this.load();
+    } else if (name === 'hardware-url') {
+      this._hardwareUrl = value ?? DEFAULT_HARDWARE_URL;
       if (this.isConnected) void this.load();
     } else if (name === 'mode' && value) {
       this._mode = value as ViewerMode;
@@ -242,6 +258,24 @@ export class PibRobotView extends HTMLElement {
   set catalogueUrl(v: string) {
     this._catalogueUrl = v;
     this.setAttribute('catalogue-url', v);
+  }
+
+  /** Optional URL for the animated eyes GIF shown on the head display. */
+  get eyesUrl(): string {
+    return this._eyesUrl;
+  }
+  set eyesUrl(v: string) {
+    this._eyesUrl = v;
+    this.setAttribute('eyes-url', v);
+  }
+
+  /** Optional URL for the Meshopt-compressed GLB of mic array & RGB chest buttons. */
+  get hardwareUrl(): string {
+    return this._hardwareUrl;
+  }
+  set hardwareUrl(v: string) {
+    this._hardwareUrl = v;
+    this.setAttribute('hardware-url', v);
   }
   get catalogue(): JointCatalogue | null {
     return this._catalogue;
@@ -1121,9 +1155,16 @@ export class PibRobotView extends HTMLElement {
       if (gen !== this.loadGeneration || this.disposed) return;
 
       this.linkNodes = linkNodes;
-      addFaceHardware(linkNodes.get(HEAD_LINK), () => this.onDemand?.requestRender());
-      addMicArray(linkNodes.get(HEAD_LINK));
-      addChestButtons(linkNodes.get(BODY_LINK));
+      addFaceHardware(
+        linkNodes.get(HEAD_LINK),
+        () => this.onDemand?.requestRender(),
+        this._eyesUrl ? () => gifFrameSource(this._eyesUrl) : async () => null,
+      );
+      await Promise.all([
+        addMicArray(linkNodes.get(HEAD_LINK), this._hardwareUrl),
+        addChestButtons(linkNodes.get(BODY_LINK), this._hardwareUrl),
+      ]);
+      if (gen !== this.loadGeneration || this.disposed) return;
       ensureFrameLinks(model, linkNodes, partsOf);
       this.kinematic = buildKinematicTree(model, linkNodes);
       this.motions = this.kinematic.motions;

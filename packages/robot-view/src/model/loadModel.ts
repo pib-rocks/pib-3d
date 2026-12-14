@@ -82,8 +82,8 @@ function readyMeshoptDecoder(): Promise<typeof MeshoptDecoder> {
   return meshoptDecoderReady.then(() => MeshoptDecoder);
 }
 
-/** A loader that can read the meshopt-compressed GLBs of web/meshes. */
-async function meshLoader(): Promise<GLTFLoader> {
+/** A loader that can read meshopt-compressed GLBs (web/meshes and hardware-meshes.glb). */
+export async function createMeshoptGltfLoader(): Promise<GLTFLoader> {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(await readyMeshoptDecoder());
   return loader;
@@ -92,7 +92,7 @@ async function meshLoader(): Promise<GLTFLoader> {
 async function loadMeshPrototype(url: string, linkName: string): Promise<THREE.Object3D> {
   let pending = meshSceneCache.get(url);
   if (!pending) {
-    pending = meshLoader().then(async (loader) => {
+    pending = createMeshoptGltfLoader().then(async (loader) => {
       const gltf = await loader.loadAsync(url);
       const scene = gltf.scene;
       preparePrototypeScene(scene, linkName);
