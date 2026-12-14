@@ -619,16 +619,25 @@ describe('PibRobotView drag handles on a native model', () => {
     el.dispose();
   });
 
-  it('survives a palm drag when there is no mapping to map the answer onto', async () => {
+  it('maps palm drag answers onto native dof_* joints and sends a 6-DOF seed without a mapping', async () => {
     const { el, scene, camera, dom, ikRequests } = await mountNativeViewer();
     const point = handleScreenPoint(scene, camera, 'ik-handle:right');
 
     fire(dom, 'pointerdown', 8, point.x, point.y);
     fire(dom, 'pointermove', 8, point.x + 20, point.y);
-    await vi.waitFor(() => expect(ikRequests.length).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(Object.keys(el.jointStates).length).toBeGreaterThan(0));
 
-    // The answer names SDK joints; without a mapping there is nothing to set, and nothing breaks.
-    expect(el.jointStates).toEqual({});
+    expect(ikRequests[0]!.body).toMatchObject({
+      side: 'right',
+      seedRad: [0, 0, 0, 0, 0, 0],
+    });
+    expect(el.jointStates).toMatchObject({
+      dof_shoulder_vertical_right: expect.any(Number),
+      dof_wrist_right: expect.any(Number),
+    });
+    expect(el.jointStates.dof_shoulder_vertical_right).toBeCloseTo(0.1, 4);
+    // First apply uses dt=0.12s at 60 deg/s (~0.12566 rad max delta from 0 seed).
+    expect(el.jointStates.dof_wrist_right).toBeCloseTo((60 * Math.PI * 0.12) / 180, 4);
     el.dispose();
   });
 

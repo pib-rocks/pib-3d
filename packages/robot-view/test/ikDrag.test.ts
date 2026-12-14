@@ -168,3 +168,39 @@ describe('seedFromModel', () => {
     for (const entry of entries) expect(back[entry.urdfJoint]).toBeCloseTo(model[entry.urdfJoint]!, 9);
   });
 });
+
+describe('native IK mapping (entries = [])', () => {
+  it('maps canonical public keys and legacy short names to dof_* URDF joints', async () => {
+    const { toModelAngles, seedFromNative } = await import('../src/interaction/ikDrag.js');
+    const canonicalNames = [
+      'shoulder_vertical_right',
+      'shoulder_horizontal_right',
+      'upper_arm_right_rotation',
+      'elbow_right',
+      'lower_arm_right_rotation',
+      'wrist_right',
+    ];
+    const rad = [0.3, 0.2, -0.1, 0.7, 0.15, -0.05];
+    const model = toModelAngles(rad, [], canonicalNames);
+    expect(model).toEqual({
+      dof_shoulder_vertical_right: 0.3,
+      dof_shoulder_horizontal_right: 0.2,
+      dof_upper_arm_right_rotation: -0.1,
+      dof_elbow_right: 0.7,
+      dof_lower_arm_right_rotation: 0.15,
+      dof_wrist_right: -0.05,
+    });
+
+    // Also accepts already-prefixed dof_* names and legacy short SDK names without double-prefixing.
+    expect(
+      toModelAngles([0.4, -0.2], [], ['dof_elbow_left', 'forearm_left']),
+    ).toEqual({
+      dof_elbow_left: 0.4,
+      dof_lower_arm_left_rotation: -0.2,
+    });
+
+    // seedFromNative extracts the 6 dof_* angles in pib-sdk arm order.
+    expect(seedFromNative(model, 'right')).toEqual(rad);
+    expect(seedFromNative({}, 'left')).toEqual([0, 0, 0, 0, 0, 0]);
+  });
+});

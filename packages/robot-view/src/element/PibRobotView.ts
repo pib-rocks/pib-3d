@@ -42,7 +42,12 @@ import { wirePicking } from '../interaction/picking.js';
 import { disposeObject3D, OnDemandRenderer } from '../render/onDemand.js';
 import { addFaceHardware, DEFAULT_EYES_URL, gifFrameSource, HEAD_LINK } from '../scene/faceHardware.js';
 import { addChestButtons, addMicArray, BODY_LINK, DEFAULT_HARDWARE_URL } from '../scene/bodyHardware.js';
-import { seedFromModel, wireHandDrag, type DragStatus } from '../interaction/ikDrag.js';
+import {
+  seedFromModel,
+  seedFromNative,
+  wireHandDrag,
+  type DragStatus,
+} from '../interaction/ikDrag.js';
 import { SHADOW_HTML, SHADOW_STYLES } from './template.js';
 import type {
   CommandAcceptedDetail,
@@ -1454,14 +1459,20 @@ export class PibRobotView extends HTMLElement {
       getJointRad: (j) => this._jointStates[j] ?? 0,
       seedFor: this._mapping
         ? (side) => seedFromModel(this._jointStates, this._mapping!.joints, side)
-        : () => null,
+        : native
+          ? (side) => seedFromNative(this._jointStates, side)
+          : () => null,
       hasHeadMotors: nativeHead || mappedHead,
       headJoints: nativeHead
         ? { pan: 'dof_turn_head_motor', tilt: 'dof_tilt_forward_motor' }
         : undefined,
       onJoints: (angles) => {
         for (const [joint, radians] of Object.entries(angles)) {
-          this.handleUiJointChange(joint, radians);
+          const limit = this._jointLimits?.[joint];
+          const clamped = limit
+            ? Math.min(limit.max, Math.max(limit.min, radians))
+            : radians;
+          this.handleUiJointChange(joint, clamped);
         }
         this.applyJointStates('ui');
         this.onDemand?.requestRender();

@@ -169,8 +169,19 @@ export function mappingMotorFor(sdkName: string): string {
 }
 
 /**
+ * Native models carry no mapping.json; their driven URDF joints are always
+ * `dof_<canonicalMotor>` (or already prefixed with `dof_`).
+ */
+export function nativeUrdfJointFor(name: string): string {
+  const canonical = mappingMotorFor(name);
+  return canonical.startsWith('dof_') ? canonical : `dof_${canonical}`;
+}
+
+/**
  * pib-sdk answers in the joint convention its motors use; the model speaks URDF angles.
- * `direction` is the mapping's sign, `gearRatio` the motor-to-joint ratio.
+ * When `entries` is non-empty (legacy mapped model), `direction`, `gearRatio`, and `sdkSign`
+ * convert motor angles to URDF angles. When `entries` is empty (native model without mapping.json),
+ * native URDF joints (`dof_<motor>`) already share the canonical sign convention 1:1.
  */
 export function toModelAngles(
   jointsRad: readonly number[],
@@ -180,8 +191,16 @@ export function toModelAngles(
   >[],
   jointNames: readonly string[],
 ): Record<string, number> {
-  const byMotor = new Map(entries.map((entry) => [entry.motor, entry]));
   const out: Record<string, number> = {};
+  if (entries.length === 0) {
+    jointNames.forEach((name, index) => {
+      const value = jointsRad[index];
+      if (value === undefined) return;
+      out[nativeUrdfJointFor(name)] = value;
+    });
+    return out;
+  }
+  const byMotor = new Map(entries.map((entry) => [entry.motor, entry]));
   jointNames.forEach((motor, index) => {
     const entry = byMotor.get(mappingMotorFor(motor));
     const value = jointsRad[index];
@@ -572,4 +591,16 @@ export function seedFromModel(
     seed.push(model * (entry.direction ?? 1) * (entry.gearRatio || 1) * (entry.sdkSign ?? 1));
   }
   return seed;
+}
+
+/**
+ * Current native model angles (`dof_*`) in the order `pib-sdk` expects, so a solve starts
+ * from the arm's current posture instead of zeros.
+ */
+export function seedFromNative(
+  anglesByJoint: Record<string, number>,
+  side: 'left' | 'right',
+  jointNames: readonly string[] = SDK_ARM_JOINTS[side],
+): number[] {
+  return jointNames.map((name) => anglesByJoint[nativeUrdfJointFor(name)] ?? 0);
 }
