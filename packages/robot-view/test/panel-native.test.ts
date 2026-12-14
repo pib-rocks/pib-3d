@@ -383,7 +383,7 @@ describe('joint panel on a native model', () => {
     expect(root.querySelector('#joints')?.classList.contains('has-temp-col')).toBe(true);
   });
 
-  it('enables native rows in preview, locks them in read and keeps the mapping gate in command mode', () => {
+  it('enables native rows in preview, locks them in read and gates command mode on joint limits', () => {
     const preview = mountPanel({ mode: 'preview' });
     const previewInputs = [...preview.root.querySelectorAll('#joints input')] as HTMLInputElement[];
     expect(previewInputs.filter((i) => i.disabled).length).toBe(0);
@@ -393,13 +393,24 @@ describe('joint panel on a native model', () => {
     const readInputs = [...read.root.querySelectorAll('#joints input')] as HTMLInputElement[];
     expect(readInputs.filter((i) => i.disabled).length).toBe(26);
 
-    // Without a mapping there is nothing to command: the row stays disabled, and says why.
+    // Without limits there is nothing safe to command: the row stays disabled and says why.
     const command = mountPanel({ mode: 'command' });
     const commandInputs = [
       ...command.root.querySelectorAll('#joints input'),
     ] as HTMLInputElement[];
     expect(commandInputs.filter((i) => i.disabled).length).toBe(26);
-    expect(commandInputs[0]!.title).toBe('Kein Mapping — nicht befehlbar');
+    expect(commandInputs[0]!.title).toBe('Keine Gelenkgrenzen — nicht befehlbar');
+
+    // With the operational range from /joints the native rows are commandable without a mapping.
+    const limits = Object.fromEntries(
+      DRIVEN.map(({ key, limitsRad }) => [`dof_${key}`, { min: limitsRad[0], max: limitsRad[1] }]),
+    );
+    const nativeCommand = mountPanel({ mode: 'command', jointLimits: limits });
+    const nativeInputs = [
+      ...nativeCommand.root.querySelectorAll('#joints input'),
+    ] as HTMLInputElement[];
+    expect(nativeInputs.filter((i) => i.disabled).length).toBe(0);
+
     // Not commanded, but the joint is still shown at its measured value.
     const row = command.root.querySelector('[data-joint="dof_wrist_left"]');
     expect(row?.querySelector('.val')?.textContent).toBe('0°');

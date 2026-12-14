@@ -62,6 +62,7 @@ import type {
 } from '../types.js';
 import {
   buildCommandFromPending,
+  buildNativeCommandFromPending,
   CommandSendScheduler,
   motorLimitsProvided,
   newCommandId,
@@ -927,6 +928,21 @@ export class PibRobotView extends HTMLElement {
     );
   }
 
+  /** A native model needs no mapping, but it does need the catalogue and one limit per driven joint. */
+  private nativeCommandReady(): boolean {
+    if (this._mapping || !this._catalogue || !this._jointLimits) return false;
+    return this._catalogue.joints.every((joint) => {
+      const limit = this._jointLimits![joint.urdfJoint];
+      return (
+        !!limit &&
+        typeof limit.min === 'number' &&
+        typeof limit.max === 'number' &&
+        Number.isFinite(limit.min) &&
+        Number.isFinite(limit.max)
+      );
+    });
+  }
+
   private updateModeUi(): void {
     const requested = this._mode;
     let effective: ViewerMode = requested;
@@ -937,22 +953,26 @@ export class PibRobotView extends HTMLElement {
       effective = 'read';
       this._lastCommandBlockReason = consistencyReason;
     } else if (requested === 'command') {
-      const gate = canCommand(this._mapping, this._mappingValidation);
-      if (!gate.ok) {
-        effective = 'preview';
-        if (this._lastCommandBlockReason !== gate.reason) {
-          this._lastCommandBlockReason = gate.reason;
-          this.emitCommandBlocked(gate.reason);
-        }
-      } else if (!this._mapping || !motorLimitsProvided(this._mapping, this._motorLimits)) {
-        effective = 'preview';
-        const reason = 'limits not provided';
-        if (this._lastCommandBlockReason !== reason) {
-          this._lastCommandBlockReason = reason;
-          this.emitCommandBlocked(reason);
-        }
-      } else {
+      if (this.nativeCommandReady()) {
         this._lastCommandBlockReason = null;
+      } else {
+        const gate = canCommand(this._mapping, this._mappingValidation);
+        if (!gate.ok) {
+          effective = 'preview';
+          if (this._lastCommandBlockReason !== gate.reason) {
+            this._lastCommandBlockReason = gate.reason;
+            this.emitCommandBlocked(gate.reason);
+          }
+        } else if (!this._mapping || !motorLimitsProvided(this._mapping, this._motorLimits)) {
+          effective = 'preview';
+          const reason = 'limits not provided';
+          if (this._lastCommandBlockReason !== reason) {
+            this._lastCommandBlockReason = reason;
+            this.emitCommandBlocked(reason);
+          }
+        } else {
+          this._lastCommandBlockReason = null;
+        }
       }
     } else {
       this._lastCommandBlockReason = null;
@@ -1307,7 +1327,12 @@ export class PibRobotView extends HTMLElement {
     this.syncPose();
     if (this._effectiveMode !== 'command' || this._estopped) return;
     const entry = this._mapping ? mappingByUrdfJoint(this._mapping).get(joint) : undefined;
-    if (entry?.class !== 'driven') return;
+    const nativeDriven =
+      !this._mapping &&
+      !!this._catalogue &&
+      !!this._jointLimits?.[joint] &&
+      this._catalogue.joints.some((candidate) => candidate.urdfJoint === joint);
+    if (entry?.class !== 'driven' && !nativeDriven) return;
     this._pendingJoints[joint] = value;
     this.panel?.setJointPending(joint, true);
     // Live control: the drag itself commands the motor. The scheduler throttles to
@@ -1411,15 +1436,24 @@ export class PibRobotView extends HTMLElement {
   }
 
   private flushCommand(source: JointChangeSource): void {
-    if (this._estopped || this._effectiveMode !== 'command' || !this._mapping) return;
+    if (this._estopped || this._effectiveMode !== 'command') return;
     if (this._inFlightCommand) return;
-    const built = buildCommandFromPending(
-      this._pendingJoints,
-      this._mapping,
-      this._motorLimits,
-      source,
-      () => newCommandId(),
-    );
+    const built = this._mapping
+      ? buildCommandFromPending(
+          this._pendingJoints,
+          this._mapping,
+          this._motorLimits,
+          source,
+          () => newCommandId(),
+        )
+      : this.nativeCommandReady()
+        ? buildNativeCommandFromPending(
+            this._pendingJoints,
+            this._jointLimits!,
+            source,
+            () => newCommandId(),
+          )
+        : { ok: false as const, reason: 'native command needs a catalogue and joint limits' };
     if (!built.ok) {
       this.emitCommandRejected('', built.reason);
       this.revertPendingToAccepted();

@@ -31,6 +31,7 @@ export {
   motorLimitsProvided,
   validateDrivenValue,
   buildCommandFromPending,
+  buildNativeCommandFromPending,
   CommandSendScheduler,
 } from './joints/commandPath.js';
 export {

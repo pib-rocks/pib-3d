@@ -325,11 +325,16 @@ export function buildJointPanel(opts: JointPanelOptions): JointPanelHandles {
         enabled = false;
         title = 'Nur-Lesen — Schieberegler deaktiviert';
       } else if (effectiveMode === 'command') {
-        if (entry?.class === 'driven') {
+        const native = nativeEntryFor(m.joint.name);
+        if (entry?.class === 'driven' || (native && jointLimits?.[m.joint.name])) {
           enabled = true;
         } else {
           enabled = false;
-          title = entry ? commandDisableTitle(entry) : 'Kein Mapping — nicht befehlbar';
+          title = entry
+            ? commandDisableTitle(entry)
+            : native
+              ? 'Keine Gelenkgrenzen — nicht befehlbar'
+              : 'Kein Mapping — nicht befehlbar';
         }
       }
       input.disabled = !enabled;
