@@ -28,6 +28,7 @@ LIMB_JOINTS = (
 )
 FINGERS = ("index", "middle", "ring", "pinky")
 MESH_PREFIX = "package://pib_5s/meshes/"
+EDU_MESH_PREFIX = "package://pib/meshes/"
 
 
 def joint_plan(extra_joint=False):
@@ -78,14 +79,21 @@ def joint_plan(extra_joint=False):
     return plan
 
 
-def fixture_xml(extra_joint=False, renamed=None, mimic_on=None, bad_mesh_on=None):
+def fixture_xml(
+    extra_joint=False,
+    renamed=None,
+    mimic_on=None,
+    bad_mesh_on=None,
+    mesh_prefix=MESH_PREFIX,
+    robot_name="pib_5s",
+):
     """The native model as the exporter would write it, with optional damage."""
     renamed = renamed or {}
     links = ["root"] + [child for _, _, child in joint_plan(extra_joint)]
     attrib = ' scale="1 1 1"'
     out = [
         "<!--URDF generated for the test fixture-->",
-        '<robot name="pib_5s">',
+        f'<robot name="{robot_name}">',
     ]
     for link in links:
         out.append(f'  <link name="{link}">')
@@ -95,7 +103,7 @@ def fixture_xml(extra_joint=False, renamed=None, mimic_on=None, bad_mesh_on=None
         out.append("    <visual>")
         out.append('      <origin xyz="0 0 0" rpy="0 0 0" />')
         out.append("      <geometry>")
-        prefix = MESH_PREFIX
+        prefix = mesh_prefix
         if link == bad_mesh_on:
             prefix = "package://other_robot/meshes/"
         out.append(f'        <mesh filename="{prefix}{link}.stl"{attrib} />')
@@ -118,14 +126,14 @@ def fixture_xml(extra_joint=False, renamed=None, mimic_on=None, bad_mesh_on=None
 
 
 class Fixture:
-    """A temporary export directory: `urdf/pib_5s.urdf` plus `meshes/*.stl`."""
+    """A temporary export directory: `urdf/<name>.urdf` plus `meshes/*.stl`."""
 
-    def __init__(self, root):
+    def __init__(self, root, urdf_name="pib_5s"):
         self.root = pathlib.Path(root)
         (self.root / "urdf").mkdir(parents=True, exist_ok=True)
         self.meshes = self.root / "meshes"
         self.meshes.mkdir(parents=True, exist_ok=True)
-        self.urdf = self.root / "urdf" / "pib_5s.urdf"
+        self.urdf = self.root / "urdf" / f"{urdf_name}.urdf"
 
     def write(self, xml, mesh_files=True):
         self.urdf.write_text(xml, encoding="utf-8")
@@ -282,6 +290,96 @@ class NativeModelTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("dof_wrist_left", result.stderr)
         self.assertIn("already has a <mimic", result.stderr)
+
+    # 7 -------------------------------------------------------------------
+    def test_edu_package_name_and_variant(self):
+        """The EDU export uses package://pib/meshes/ and variant pib5edu."""
+        edu = Fixture(self.tmp / "pib", urdf_name="pib")
+        edu.write(fixture_xml(mesh_prefix=EDU_MESH_PREFIX, robot_name="pib"))
+        before = sorted(p.name for p in edu.root.rglob("*"))
+
+        # The Advanced package name is the default, so the EDU export fails
+        # without --package-name and the message names the expected prefix.
+        default = self.run_tool(
+            "--urdf", edu.urdf, "--package", edu.root, "--check"
+        )
+        self.assertEqual(default.returncode, 1)
+        self.assertIn(f"is not under {MESH_PREFIX}", default.stderr)
+
+        checked = self.run_tool(
+            "--urdf",
+            edu.urdf,
+            "--package",
+            edu.root,
+            "--package-name",
+            "pib",
+            "--variant",
+            "pib5edu",
+            "--check",
+        )
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+        self.assertIn("45 links, 44 joints, 26 driven, 18 followers", checked.stdout)
+        self.assertIn(f"prefix {EDU_MESH_PREFIX}", checked.stdout)
+        self.assertIn("variant: pib5edu, package pib", checked.stdout)
+        # --check writes nothing: same files as before, source untouched.
+        self.assertEqual(sorted(p.name for p in edu.root.rglob("*")), before)
+        self.assertEqual(
+            edu.urdf.read_text(encoding="utf-8"),
+            fixture_xml(mesh_prefix=EDU_MESH_PREFIX, robot_name="pib"),
+        )
+
+        out_urdf = self.tmp / "out" / "pib_edu.generated.urdf"
+        out_catalogue = self.tmp / "out" / "pib5edu.catalogue.json"
+        built = self.run_tool(
+            "--urdf",
+            edu.urdf,
+            "--package",
+            edu.root,
+            "--package-name",
+            "pib",
+            "--variant",
+            "pib5edu",
+            "--out-urdf",
+            out_urdf,
+            "--out-catalogue",
+            out_catalogue,
+        )
+        self.assertEqual(built.returncode, 0, built.stderr)
+
+        catalogue = json.loads(out_catalogue.read_text(encoding="utf-8"))
+        self.assertEqual(catalogue["variant"], "pib5edu")
+        self.assertEqual(catalogue["source"]["urdf"], "pib/urdf/pib.urdf")
+        self.assertEqual(len(catalogue["joints"]), 26)
+        self.assertEqual(len(catalogue["followers"]), 18)
+        self.assertEqual(
+            catalogue["stats"], {"links": 45, "joints": 44, "driven": 26, "followers": 18}
+        )
+        self.assertEqual({j["key"] for j in catalogue["joints"]}, set(self.driven_keys()))
+
+        generated = ET.parse(out_urdf).getroot()
+        self.assertEqual(len(generated.findall("joint")), 44)
+        self.assertEqual(len(list(generated.iter("mimic"))), 16)
+        for mesh in generated.iter("mesh"):
+            self.assertTrue(
+                mesh.get("filename").startswith(EDU_MESH_PREFIX),
+                mesh.get("filename"),
+            )
+
+        # A mesh outside the chosen package is still rejected, with the EDU prefix.
+        broken = Fixture(self.tmp / "pib_broken", urdf_name="pib")
+        broken.write(fixture_xml(mesh_prefix=EDU_MESH_PREFIX, bad_mesh_on="palm_left"), mesh_files=False)
+        rejected = self.run_tool(
+            "--urdf",
+            broken.urdf,
+            "--package",
+            broken.root,
+            "--package-name",
+            "pib",
+            "--check",
+        )
+        self.assertEqual(rejected.returncode, 1)
+        self.assertIn("package://other_robot/meshes/palm_left.stl", rejected.stderr)
+        self.assertIn(f"is not under {EDU_MESH_PREFIX}", rejected.stderr)
 
     @staticmethod
     def driven_keys():

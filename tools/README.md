@@ -12,6 +12,7 @@ python3 tools/build_web_assets.py  # urdf -> web/model.json + web/meshes/*.glb
 python3 tools/visibility_bake.py   # ray-casts the model -> docs/visibility.json
 python3 tools/hide_part.py <name>  # edit visual_overrides.json (hide / keep a part)
 python3 tools/urdf_tree.py         # draws docs/pib.control.tree.png
+python3 tools/native_model.py --help  # native export -> generated URDF + joint catalogue
 python3 tools/serve_web.py 8099    # static viewer
 ```
 
@@ -34,3 +35,40 @@ lists parts to keep or drop regardless of the measurement.
 After replacing `urdf/pib.urdf` with a newer export, read its joint names
 before running: `KEEP_EXACT` and `DROP_RE` in `urdf_reduce.py` are written
 against this naming. The reducer prints anything it cannot classify.
+
+## Native model exports
+
+`native_model.py` takes the native CAD export as delivered — 45 links, 44
+revolute joints named `dof_<stable key>`, no `<mimic>`, no collision geometry —
+validates it against the contract, injects the 16 finger couplings (8 PIP at
+13/18, 8 DIP at 8/18, both thumb tip hinges stay free) and writes the model plus
+one catalogue of all 44 joints. The export differs between variants only in the
+package its meshes are resolved under, so `--package-name` (default `pib_5s`)
+and `--variant` (default `pib5advanced`) select it; leave both out for Advanced.
+Nothing is hand-typed: every origin, axis and limit comes from the URDF.
+
+```bash
+# Advanced: package://pib_5s/meshes/, 117 distinct meshes
+python3 tools/native_model.py --urdf <export>/urdf/pib_5s.urdf \
+    --package <export> \
+    --out-urdf urdf/pib_5s.generated.urdf \
+    --out-catalogue joints/pib5s.catalogue.json
+python3 tools/native_model.py --urdf <export>/urdf/pib_5s.urdf \
+    --package <export> --check
+
+# EDU: package://pib/meshes/, 130 distinct meshes, identical limits
+python3 tools/native_model.py --urdf <export>/urdf/pib.urdf \
+    --package <export> --package-name pib --variant pib5edu \
+    --out-urdf urdf/pib_edu.generated.urdf \
+    --out-catalogue joints/pib5edu.catalogue.json
+python3 tools/native_model.py --urdf <export>/urdf/pib.urdf \
+    --package <export> --package-name pib --variant pib5edu --check
+```
+
+The two committed fixtures are `urdf/pib_5s.generated.urdf` with
+`joints/pib5s.catalogue.json` for Advanced and `urdf/pib_edu.generated.urdf`
+with `joints/pib5edu.catalogue.json` for EDU. Both catalogues carry the same 26
+driven keys in the same order, the same limits and the same follower ratios; they
+differ only in `variant` and `source`. `--check` validates and resolves every mesh
+file without writing anything. `tools/test_native_model.py` covers the contract
+violations and both package names.
