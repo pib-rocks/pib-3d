@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createMeshoptGltfLoader } from '../model/loadModel.js';
 import { HEAD_LINK, headMatchesFace } from './faceHardware.js';
-import { MIC_ARRAY, RGB_BUTTON, type PackedMesh } from './hardwareMeshes.js';
 
 /**
  * pib's USB mic array (E12) on top of the head and its three RGB buttons (E25) in the chest,
- * drawn by the viewer from their CAD STLs (hardware/, packed by tools/build_hardware_meshes.py).
+ * drawn by the viewer from their Meshopt-compressed GLB asset (`assets/hardware-meshes.glb`,
+ * built from `hardware/` STLs by `tools/build_hardware_meshes.py`).
  * Like the face display and camera, they are fixed to their link and not in the URDF.
  *
  * Poses are millimetres in the link's own frame (-Y out of the robot's front, +Z up), measured
@@ -21,6 +22,9 @@ import { MIC_ARRAY, RGB_BUTTON, type PackedMesh } from './hardwareMeshes.js';
 export const BODY_LINK = 'root';
 export const MIC_ARRAY_NAME = 'mic-array';
 export const CHEST_BUTTONS_NAME = 'chest-buttons';
+
+/** Default runtime URL for the externalized Meshopt-compressed hardware meshes GLB. */
+export const DEFAULT_HARDWARE_URL = './assets/hardware-meshes.glb';
 
 export const HARDWARE = {
   /** Bounds of the body (root) link as measured; a different body gets no buttons. */
@@ -42,9 +46,35 @@ export const HARDWARE = {
   },
 } as const;
 
+/** A mesh in millimetres: positions quantized to 16 bits over [min, max], 16-bit indices,
+ * both little-endian base64; groups are index counts in order. */
+export interface PackedMesh {
+  min: readonly [number, number, number];
+  max: readonly [number, number, number];
+  groups: readonly number[];
+  positions: string;
+  indices: string;
+}
+
+export interface HardwareMeshPart {
+  geometry: THREE.BufferGeometry;
+  materials: THREE.Material[];
+}
+
+export interface HardwareMeshSet {
+  micArray: HardwareMeshPart | null;
+  rgbButton: HardwareMeshPart | null;
+}
+
 const TOLERANCE_MM = 3;
 const CREASE_ANGLE = (30 * Math.PI) / 180;
 const mm = (v: number): number => v / 1000;
+
+const hardwareCache = new Map<string, Promise<HardwareMeshSet | null>>();
+
+export function clearHardwareMeshCache(): void {
+  hardwareCache.clear();
+}
 
 function base64ToUint16(b64: string): Uint16Array {
   const bin = atob(b64);
@@ -74,6 +104,117 @@ export function unpackMesh(packed: PackedMesh): THREE.BufferGeometry {
   const geometry = toCreasedNormals(indexed, CREASE_ANGLE);
   indexed.dispose();
   return geometry;
+}
+
+function tuneMaterial(material: THREE.Material): THREE.Material {
+  const std = material as THREE.MeshStandardMaterial;
+  std.envMapIntensity = 0.6;
+  if (std.metalness !== undefined) std.metalness = Math.min(std.metalness, 0.35);
+  return material;
+}
+
+function defaultMicMaterials(): THREE.MeshStandardMaterial[] {
+  return [
+    tuneMaterial(
+      new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.55, metalness: 0.1 }),
+    ) as THREE.MeshStandardMaterial,
+  ];
+}
+
+function defaultButtonMaterials(): THREE.MeshStandardMaterial[] {
+  return [
+    tuneMaterial(
+      new THREE.MeshStandardMaterial({ color: 0xe6e6e6, roughness: 0.45, metalness: 0 }),
+    ) as THREE.MeshStandardMaterial,
+    tuneMaterial(
+      new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: 0.6, metalness: 0.1 }),
+    ) as THREE.MeshStandardMaterial,
+  ];
+}
+
+function ensureCreasedNormals(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  if (!geometry.getAttribute('normal')) {
+    return toCreasedNormals(geometry, CREASE_ANGLE);
+  }
+  return geometry.clone();
+}
+
+function extractPart(
+  root: THREE.Object3D,
+  name: string,
+  fallbackMaterials: () => THREE.MeshStandardMaterial[],
+): HardwareMeshPart | null {
+  root.updateMatrixWorld(true);
+  const node = root.getObjectByName(name);
+  if (!node) return null;
+
+  const meshes: THREE.Mesh[] = [];
+  node.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (mesh.isMesh) meshes.push(mesh);
+  });
+  if (meshes.length === 0) return null;
+
+  const fallbacks = fallbackMaterials();
+  const geoms: THREE.BufferGeometry[] = [];
+  const materials: THREE.Material[] = [];
+
+  meshes.forEach((mesh, idx) => {
+    const transformed = mesh.geometry.clone();
+    transformed.applyMatrix4(mesh.matrixWorld);
+    const g = ensureCreasedNormals(transformed);
+    if (g !== transformed) transformed.dispose();
+    geoms.push(g);
+    const rawMat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+    const mat = rawMat ? tuneMaterial(rawMat.clone()) : (fallbacks[idx] ?? fallbacks[0]!).clone();
+    materials.push(mat);
+  });
+
+  if (geoms.length === 1) {
+    return { geometry: geoms[0]!, materials };
+  }
+
+  const normalized = geoms.map((g) => (g.index ? g.toNonIndexed() : g));
+  const merged = mergeGeometries(normalized, true);
+  geoms.forEach((g) => g.dispose());
+  normalized.forEach((g, i) => {
+    if (g !== geoms[i]) g.dispose();
+  });
+  if (!merged) return null;
+  return { geometry: merged, materials };
+}
+
+/**
+ * Loads and caches the parsed MIC_ARRAY and RGB_BUTTON prototypes from `hardware-meshes.glb`.
+ * Returns null and warns (without throwing) when the asset cannot be fetched or decoded.
+ */
+export async function loadHardwareMeshes(
+  url: string = DEFAULT_HARDWARE_URL,
+): Promise<HardwareMeshSet | null> {
+  if (!url) return null;
+  let pending = hardwareCache.get(url);
+  if (!pending) {
+    pending = (async () => {
+      try {
+        const response = await fetch(url);
+        if (!response.ok) {
+          throw new Error(`hardware meshes (${url}): HTTP ${response.status}`);
+        }
+        const buffer = await response.arrayBuffer();
+        const loader = await createMeshoptGltfLoader();
+        const gltf = await loader.parseAsync(buffer, '');
+        return {
+          micArray: extractPart(gltf.scene, 'MIC_ARRAY', defaultMicMaterials),
+          rgbButton: extractPart(gltf.scene, 'RGB_BUTTON', defaultButtonMaterials),
+        };
+      } catch (err) {
+        console.warn(`robot-view: hardware meshes could not be loaded from ${url}`, err);
+        return null;
+      }
+    })();
+    hardwareCache.set(url, pending);
+  }
+  return pending;
 }
 
 /** A mesh with its STL origin at `origin` (mm) and its axes turned to `x` and `z`. */
@@ -123,18 +264,28 @@ export function bodyMatchesHardware(linkNode: THREE.Object3D): boolean {
 
 /**
  * Adds the mic array to the top of pib's head. Call it on the head link right after its
- * meshes load. Returns null and adds nothing without a head link or for a head that is not
- * the measured one.
+ * meshes load. Returns null and adds nothing without a head link, for a head that is not
+ * the measured one, or when the hardware GLB cannot be loaded.
  */
-export function addMicArray(linkNode: THREE.Object3D | undefined): THREE.Mesh | null {
+export async function addMicArray(
+  linkNode: THREE.Object3D | undefined,
+  hardwareUrl: string = DEFAULT_HARDWARE_URL,
+): Promise<THREE.Mesh | null> {
   if (!linkNode) return null;
   const existing = linkNode.getObjectByName(MIC_ARRAY_NAME);
   if (existing) return existing as THREE.Mesh;
   if (!headMatchesFace(linkNode)) return null;
+
+  const set = await loadHardwareMeshes(hardwareUrl);
+  if (!set?.micArray) return null;
+
+  const afterLoad = linkNode.getObjectByName(MIC_ARRAY_NAME);
+  if (afterLoad) return afterLoad as THREE.Mesh;
+
   const m = HARDWARE.micArray;
   const mic = placed(
-    unpackMesh(MIC_ARRAY),
-    new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.55, metalness: 0.1 }),
+    set.micArray.geometry.clone(),
+    set.micArray.materials[0]!.clone(),
     m.origin,
     m.x,
     m.z,
@@ -148,10 +299,13 @@ export function addMicArray(linkNode: THREE.Object3D | undefined): THREE.Mesh | 
 /**
  * Adds the three RGB buttons to pib's chest: light caps as in the CAD, dark housings. Call it
  * on the body (root) link right after its meshes load, before the kinematic tree nests other
- * links under it. Returns null and adds nothing without a body link or for a body that is not
- * the measured one.
+ * links under it. Returns null and adds nothing without a body link, for a body that is not
+ * the measured one, or when the hardware GLB cannot be loaded.
  */
-export function addChestButtons(linkNode: THREE.Object3D | undefined): THREE.Group | null {
+export async function addChestButtons(
+  linkNode: THREE.Object3D | undefined,
+  hardwareUrl: string = DEFAULT_HARDWARE_URL,
+): Promise<THREE.Group | null> {
   if (!linkNode) return null;
   const existing = linkNode.getObjectByName(CHEST_BUTTONS_NAME);
   if (existing) return existing as THREE.Group;
@@ -159,11 +313,15 @@ export function addChestButtons(linkNode: THREE.Object3D | undefined): THREE.Gro
     console.warn('robot-view: body geometry differs from the measured one; chest buttons not drawn');
     return null;
   }
-  const geometry = unpackMesh(RGB_BUTTON);
-  const materials = [
-    new THREE.MeshStandardMaterial({ color: 0xe6e6e6, roughness: 0.45, metalness: 0 }),
-    new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: 0.6, metalness: 0.1 }),
-  ];
+
+  const set = await loadHardwareMeshes(hardwareUrl);
+  if (!set?.rgbButton) return null;
+
+  const afterLoad = linkNode.getObjectByName(CHEST_BUTTONS_NAME);
+  if (afterLoad) return afterLoad as THREE.Group;
+
+  const geometry = set.rgbButton.geometry.clone();
+  const materials = set.rgbButton.materials.map((mat) => mat.clone());
   const group = new THREE.Group();
   group.name = CHEST_BUTTONS_NAME;
   const b = HARDWARE.buttons;

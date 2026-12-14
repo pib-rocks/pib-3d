@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { ModelLink, RobotModel } from '../types.js';
 
 export interface LoadedLinks {
@@ -65,11 +66,34 @@ function cloneLinkScene(proto: THREE.Object3D, linkName: string): THREE.Object3D
   return node;
 }
 
+/**
+ * `MeshoptDecoder.ready` resolves when the WebAssembly module that decodes
+ * EXT_meshopt_compression has been instantiated. The promise is cached in the module so the
+ * parallel workers of loadLinkMeshes share one await instead of racing to instantiate it.
+ */
+let meshoptDecoderReady: Promise<void> | null = null;
+
+function readyMeshoptDecoder(): Promise<typeof MeshoptDecoder> {
+  if (!meshoptDecoderReady) {
+    meshoptDecoderReady = MeshoptDecoder.supported
+      ? MeshoptDecoder.ready
+      : Promise.reject(new Error('MeshoptDecoder: WebAssembly is not available'));
+  }
+  return meshoptDecoderReady.then(() => MeshoptDecoder);
+}
+
+/** A loader that can read meshopt-compressed GLBs (web/meshes and hardware-meshes.glb). */
+export async function createMeshoptGltfLoader(): Promise<GLTFLoader> {
+  const loader = new GLTFLoader();
+  loader.setMeshoptDecoder(await readyMeshoptDecoder());
+  return loader;
+}
+
 async function loadMeshPrototype(url: string, linkName: string): Promise<THREE.Object3D> {
   let pending = meshSceneCache.get(url);
   if (!pending) {
-    const loader = new GLTFLoader();
-    pending = loader.loadAsync(url).then((gltf) => {
+    pending = createMeshoptGltfLoader().then(async (loader) => {
+      const gltf = await loader.loadAsync(url);
       const scene = gltf.scene;
       preparePrototypeScene(scene, linkName);
       return scene;

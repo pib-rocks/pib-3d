@@ -1,7 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import {
   addFaceHardware,
+  DEFAULT_EYES_URL,
   EyesPlayer,
   FACE,
   FACE_HARDWARE_NAME,
@@ -10,8 +14,28 @@ import {
   headMatchesFace,
   type EyeFrameSource,
 } from '../src/scene/faceHardware.js';
-import { PIB_EYES_GIF } from '../src/scene/pibEyesGif.js';
 import { disposeObject3D } from '../src/render/onDemand.js';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const eyesGifPath = resolve(__dirname, '../assets/pib-eyes.gif');
+const eyesGifBytes = readFileSync(eyesGifPath);
+
+function stubEyesFetch(status = 200): void {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      if (status !== 200) {
+        return new Response('Not Found', { status, statusText: 'Not Found' });
+      }
+      const copy = new Uint8Array(eyesGifBytes.byteLength);
+      copy.set(eyesGifBytes);
+      return new Response(copy.buffer, {
+        status: 200,
+        headers: { 'Content-Type': 'image/gif' },
+      });
+    }),
+  );
+}
 
 /** A head link whose single mesh fills the measured head bounds, shifted by `offsetMm`. */
 function headLink(offsetMm = 0): THREE.Group {
@@ -162,11 +186,12 @@ describe('EyesPlayer', () => {
 });
 
 describe('gifFrameSource', () => {
-  it('reads the bundled eye GIF as a still image where ImageDecoder is missing', async () => {
-    expect(PIB_EYES_GIF.startsWith('data:image/gif;base64,R0lGOD')).toBe(true);
+  it('reads the externalized eye GIF as a still image where ImageDecoder is missing', async () => {
+    expect(eyesGifBytes.subarray(0, 6).toString('ascii')).toBe('GIF89a');
+    stubEyesFetch(200);
     const bitmap = { close: vi.fn() };
     vi.stubGlobal('createImageBitmap', vi.fn(async () => bitmap));
-    const source = (await gifFrameSource(PIB_EYES_GIF))!;
+    const source = (await gifFrameSource(DEFAULT_EYES_URL))!;
     expect(source.frameCount).toBe(1);
     const frame = await source.frame(0);
     expect(frame.durationMs).toBe(Infinity);
@@ -176,6 +201,7 @@ describe('gifFrameSource', () => {
   });
 
   it('uses ImageDecoder for the whole animation where the browser has it', async () => {
+    stubEyesFetch(200);
     const close = vi.fn();
     class FakeDecoder {
       completed = Promise.resolve();
@@ -192,12 +218,24 @@ describe('gifFrameSource', () => {
       close = close;
     }
     vi.stubGlobal('ImageDecoder', FakeDecoder);
-    const source = (await gifFrameSource(PIB_EYES_GIF))!;
+    const source = (await gifFrameSource(DEFAULT_EYES_URL))!;
     expect(source.frameCount).toBe(64);
     expect((await source.frame(0)).durationMs).toBe(1900);
     expect((await source.frame(5)).durationMs).toBe(30);
     source.close();
     expect(close).toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it('warns and stays black on 404 without throwing', async () => {
+    stubEyesFetch(404);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const ctx = fakeContext();
+    const onFrame = vi.fn();
+    const player = new EyesPlayer(ctx as unknown as CanvasRenderingContext2D, 512, 300, onFrame);
+    await player.start(() => gifFrameSource('http://localhost/missing-eyes.gif'));
+    expect(onFrame).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
 });
