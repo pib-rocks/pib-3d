@@ -365,6 +365,11 @@ export class PibRobotView extends HTMLElement {
   set jointLimits(map: JointLimitMap | null) {
     this._jointLimits = map ? { ...map } : null;
     this.panel?.applyJointLimits(this._jointLimits);
+    // The host supplies the operational ranges after the model load, and the command gate needs
+    // them: a decision taken before they were there has to be recomputed, otherwise the overlay
+    // keeps claiming the mapping is missing while the native catalogue and every limit are ready.
+    // `updateModeUi` keeps the requested mode: preview and read stay what the host asked for.
+    this.recomputeModeGate();
   }
 
   get minCommandIntervalMs(): number {
@@ -930,6 +935,18 @@ export class PibRobotView extends HTMLElement {
     );
   }
 
+  /**
+   * Re-run the command gate once data it depends on arrives (the catalogue on load, the
+   * operational joint limits from the host). Before anything is loaded the startup verdict stands;
+   * the load itself recomputes. `updateModeUi` keeps the requested mode, so a host that asked for
+   * preview or read stays there.
+   */
+  private recomputeModeGate(): void {
+    if (this.disposed) return;
+    if (!this._model && !this._mapping) return;
+    this.updateModeUi();
+  }
+
   /** A native model needs no mapping, but it does need the catalogue and one limit per driven joint. */
   private nativeCommandReady(): boolean {
     if (this._mapping || !this._catalogue || !this._jointLimits) return false;
@@ -1092,6 +1109,10 @@ export class PibRobotView extends HTMLElement {
         }
       }
       this.recomputeModelConsistency();
+      // The catalogue is the driven authority of a native model and it arrives with the model, not
+      // with the host: a command mode requested before the load must be re-gated against it, or the
+      // blocked verdict from the empty startup state would stick.
+      this.recomputeModeGate();
 
       const { linkNodes, partsOf } = await loadLinkMeshes(model, this._modelUrl, (done, total) => {
         bar.style.width = `${(done / total) * 100}%`;
