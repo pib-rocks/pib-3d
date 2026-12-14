@@ -16,8 +16,12 @@ export type MotorLimitMap = Record<string, MotorLimitDeg>;
 
 export interface CommandPayload {
   commandId: string;
+  /** Natural model joint values in radians, keyed by `dof_*`. */
   values: Record<string, number>;
+  /** Legacy motor targets in centidegrees; empty for a native (mapping-free) model. */
   motors: Record<string, number>;
+  /** True when the host must send `values` as joint radians, not `motors`. */
+  native?: boolean;
   source: 'ui' | 'api';
 }
 
@@ -131,6 +135,56 @@ export function buildCommandFromPending(
         commandId: newCommandId(),
         values,
         motors,
+        source,
+      },
+    },
+  };
+}
+
+/**
+ * Build a command for a native model without `mapping.json`. The host sends `values` (model joint
+ * radians keyed by `dof_*`) directly to the joint-space controller; there is no motor conversion
+ * here, so `motors` stays empty and `native` is set.
+ */
+export function buildNativeCommandFromPending(
+  pending: Record<string, number>,
+  limits: Record<string, { min: number; max: number }>,
+  source: 'ui' | 'api',
+  newCommandId: () => string,
+): { ok: true; command: BuiltCommand } | { ok: false; reason: string } {
+  const values: Record<string, number> = {};
+  const joints: string[] = [];
+
+  for (const [joint, rad] of Object.entries(pending)) {
+    const limit = limits[joint];
+    if (!limit) {
+      return { ok: false, reason: `no limits for joint "${joint}"` };
+    }
+    const lo = Math.min(limit.min, limit.max);
+    const hi = Math.max(limit.min, limit.max);
+    if (rad < lo - 1e-6 || rad > hi + 1e-6) {
+      return {
+        ok: false,
+        reason: `joint "${joint}" ${rad.toFixed(3)} rad outside limit [${lo.toFixed(3)}, ${hi.toFixed(3)}]`,
+      };
+    }
+    values[joint] = rad;
+    joints.push(joint);
+  }
+
+  if (joints.length === 0) {
+    return { ok: false, reason: 'no pending joint values to approve' };
+  }
+
+  return {
+    ok: true,
+    command: {
+      joints,
+      payload: {
+        commandId: newCommandId(),
+        values,
+        motors: {},
+        native: true,
         source,
       },
     },

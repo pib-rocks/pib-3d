@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { PibRobotView, registerPibRobotView } from '../src/element/PibRobotView.js';
 import {
   buildCommandFromPending,
+  buildNativeCommandFromPending,
   CommandSendScheduler,
   motorLimitsProvided,
   validateDrivenValue,
@@ -89,6 +90,35 @@ describe('buildCommandFromPending', () => {
       () => 'id-1',
     );
     expect(built.ok).toBe(false);
+  });
+});
+
+describe('buildNativeCommandFromPending', () => {
+  const nativeLimits = { dof_elbow_right: { min: -0.7, max: 0.7 } };
+
+  it('sends joint radians and no motor values', () => {
+    const built = buildNativeCommandFromPending(
+      { dof_elbow_right: 0.4 },
+      nativeLimits,
+      'ui',
+      () => 'native-1',
+    );
+    expect(built.ok).toBe(true);
+    if (built.ok) {
+      expect(built.command.payload.native).toBe(true);
+      expect(built.command.payload.values).toEqual({ dof_elbow_right: 0.4 });
+      expect(built.command.payload.motors).toEqual({});
+      expect(built.command.joints).toEqual(['dof_elbow_right']);
+    }
+  });
+
+  it('refuses a joint without limits or outside them', () => {
+    expect(
+      buildNativeCommandFromPending({ dof_other: 0 }, nativeLimits, 'ui', () => 'x').ok,
+    ).toBe(false);
+    expect(
+      buildNativeCommandFromPending({ dof_elbow_right: 0.9 }, nativeLimits, 'ui', () => 'x').ok,
+    ).toBe(false);
   });
 });
 
