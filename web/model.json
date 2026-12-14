@@ -1,6 +1,6 @@
 {
  "name": "pib",
- "build": "0770fee55b36",
+ "build": "9d5bc433cf4a",
  "links": [
   {
    "name": "a81_motor_shaft",
@@ -1915,6 +1915,6 @@
  "stats": {
   "links": 47,
   "joints": 48,
-  "triangles": 1575930
+  "triangles": 1603338
  }
 }
