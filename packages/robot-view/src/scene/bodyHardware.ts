@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createMeshoptGltfLoader } from '../model/loadModel.js';
-import { HEAD_LINK, headMatchesFace } from './faceHardware.js';
+import { HEAD_LINK, matchHeadFrame } from './faceHardware.js';
 
 /**
  * pib's USB mic array (E12) on top of the head and its three RGB buttons (E25) in the chest,
@@ -241,8 +241,26 @@ function tag(object: THREE.Object3D, link: string): void {
   });
 }
 
-/** True when the loaded body is the one HARDWARE was measured on. */
-export function bodyMatchesHardware(linkNode: THREE.Object3D): boolean {
+const BODY_FRAMES: readonly {
+  bounds: { min: readonly [number, number, number]; max: readonly [number, number, number] };
+  matrix: () => THREE.Matrix4;
+}[] = [
+  {
+    bounds: HARDWARE.bodyBounds,
+    matrix: () => new THREE.Matrix4(),
+  },
+  {
+    // Native pib5advanced / pib5edu root link: rotated +90 deg around Z and shifted [106, 74, 283.6] mm.
+    bounds: { min: [-94.4, -165.0, -489.5], max: [115.5, 165.0, 151.5] },
+    matrix: () =>
+      new THREE.Matrix4()
+        .makeTranslation(mm(106), mm(74), mm(283.6))
+        .multiply(new THREE.Matrix4().makeRotationZ(Math.PI / 2)),
+  },
+];
+
+/** Rigid transform from the measured HARDWARE body frame to `linkNode`'s frame, or null. */
+export function matchBodyFrame(linkNode: THREE.Object3D): THREE.Matrix4 | null {
   linkNode.updateMatrixWorld(true);
   const toLink = new THREE.Matrix4().copy(linkNode.matrixWorld).invert();
   const box = new THREE.Box3();
@@ -253,13 +271,22 @@ export function bodyMatchesHardware(linkNode: THREE.Object3D): boolean {
     const b = mesh.geometry.boundingBox;
     if (b) box.union(b.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(toLink, mesh.matrixWorld)));
   });
-  if (box.isEmpty()) return false;
-  const { min, max } = HARDWARE.bodyBounds;
-  return [0, 1, 2].every(
-    (i) =>
-      Math.abs(box.min.getComponent(i) * 1000 - min[i]!) <= TOLERANCE_MM &&
-      Math.abs(box.max.getComponent(i) * 1000 - max[i]!) <= TOLERANCE_MM,
-  );
+  if (box.isEmpty()) return null;
+  for (const candidate of BODY_FRAMES) {
+    const { min, max } = candidate.bounds;
+    const matches = [0, 1, 2].every(
+      (i) =>
+        Math.abs(box.min.getComponent(i) * 1000 - min[i]!) <= TOLERANCE_MM &&
+        Math.abs(box.max.getComponent(i) * 1000 - max[i]!) <= TOLERANCE_MM,
+    );
+    if (matches) return candidate.matrix();
+  }
+  return null;
+}
+
+/** True when the loaded body matches a measured HARDWARE body frame. */
+export function bodyMatchesHardware(linkNode: THREE.Object3D): boolean {
+  return matchBodyFrame(linkNode) !== null;
 }
 
 /**
@@ -274,7 +301,8 @@ export async function addMicArray(
   if (!linkNode) return null;
   const existing = linkNode.getObjectByName(MIC_ARRAY_NAME);
   if (existing) return existing as THREE.Mesh;
-  if (!headMatchesFace(linkNode)) return null;
+  const frame = matchHeadFrame(linkNode);
+  if (!frame) return null;
 
   const set = await loadHardwareMeshes(hardwareUrl);
   if (!set?.micArray) return null;
@@ -290,6 +318,7 @@ export async function addMicArray(
     m.x,
     m.z,
   );
+  mic.applyMatrix4(frame);
   mic.name = MIC_ARRAY_NAME;
   tag(mic, HEAD_LINK);
   linkNode.add(mic);
@@ -309,7 +338,8 @@ export async function addChestButtons(
   if (!linkNode) return null;
   const existing = linkNode.getObjectByName(CHEST_BUTTONS_NAME);
   if (existing) return existing as THREE.Group;
-  if (!bodyMatchesHardware(linkNode)) {
+  const frame = matchBodyFrame(linkNode);
+  if (!frame) {
     console.warn('robot-view: body geometry differs from the measured one; chest buttons not drawn');
     return null;
   }
@@ -330,6 +360,7 @@ export async function addChestButtons(
     button.name = `chest-button-${i + 1}`;
     group.add(button);
   });
+  group.applyMatrix4(frame);
   tag(group, BODY_LINK);
   linkNode.add(group);
   return group;

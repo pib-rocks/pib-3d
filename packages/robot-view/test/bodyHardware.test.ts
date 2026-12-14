@@ -236,4 +236,23 @@ describe('addChestButtons', () => {
     disposeObject3D(body);
     expect(spy).toHaveBeenCalled();
   });
+
+  it('adds chest buttons and mic in native pib5edu/pib5advanced frames', async () => {
+    stubHardwareFetch(200);
+    const nativeBody = link(BODY_LINK, { min: [-94.4, -165.0, -489.5], max: [115.5, 165.0, 151.5] });
+    expect(bodyMatchesHardware(nativeBody)).toBe(true);
+    const chest = (await addChestButtons(nativeBody))!;
+    expect(chest).not.toBeNull();
+    nativeBody.updateMatrixWorld(true);
+    // Control button 1 at [-27.08, 20.45, -320.86] -> rotated +90° Z + [106, 74, 283.6]
+    const btn1Pos = chest.children[0]!.getWorldPosition(new THREE.Vector3());
+    expect(btn1Pos.x * 1000).toBeCloseTo(-20.45 + 106, 1);
+    expect(btn1Pos.y * 1000).toBeCloseTo(-27.08 + 74, 1);
+    expect(btn1Pos.z * 1000).toBeCloseTo(-320.86 + 283.6, 1);
+
+    const eduHead = link(HEAD_LINK, { min: [-115.8, -143.5, -60.0], max: [115.8, 37.4, 167.8] });
+    const mic = (await addMicArray(eduHead))!;
+    expect(mic).not.toBeNull();
+    expect(mic.position.x * 1000).toBeCloseTo(HARDWARE.micArray.origin[0] - 41.5, 2);
+  });
 });
