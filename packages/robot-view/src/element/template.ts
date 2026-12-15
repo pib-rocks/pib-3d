@@ -213,6 +213,7 @@ export const SHADOW_HTML = `
       <div id="consistency" hidden></div>
       <div id="guard" hidden></div>
       <div id="live-stale" hidden></div>
+      <div id="pose-status" hidden></div>
     </div>
     <div class="hud">
       <aside id="panel">
