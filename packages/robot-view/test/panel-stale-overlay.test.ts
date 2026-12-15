@@ -45,7 +45,7 @@ describe('canvas notice overlays', () => {
     const wrap = root.querySelector('#wrap');
     expect(panel).not.toBeNull();
     expect(wrap).not.toBeNull();
-    for (const id of ['#live-stale', '#guard', '#consistency']) {
+    for (const id of ['#live-stale', '#guard', '#consistency', '#pose-status']) {
       const el = root.querySelector(id);
       expect(el, id).not.toBeNull();
       expect(panel?.contains(el), id).toBe(false);
@@ -90,7 +90,7 @@ describe('canvas notice overlays', () => {
     const joints = root.querySelector('#joints');
     const jointsBefore = joints!.innerHTML;
 
-    for (const id of ['#guard', '#consistency']) {
+    for (const id of ['#guard', '#consistency', '#pose-status']) {
       const el = root.querySelector(id) as HTMLElement;
       el.textContent = 'Befehlsmodus gesperrt: Mapping ungültig. Der Viewer bleibt in der Vorschau.';
       el.classList.add('on');

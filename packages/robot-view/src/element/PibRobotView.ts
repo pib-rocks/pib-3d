@@ -27,10 +27,11 @@ import {
 } from '../joints/mapping.js';
 import {
   LiveJointInterpolator,
+  applyModelOrMapping,
   resolveJointStateMap,
   type JointStateSample,
 } from '../joints/liveState.js';
-import { loadCatalogue, catalogueByUrdf, type JointCatalogue } from '../joints/catalogue.js';
+import { loadCatalogue, catalogueByKey, catalogueByUrdf, type JointCatalogue } from '../joints/catalogue.js';
 import {
   buildJointPanel,
   midPoseValue,
@@ -114,6 +115,8 @@ export class PibRobotView extends HTMLElement {
   private loadGeneration = 0;
   private _modelUrl = './model.json';
   private _mappingUrl = './mapping.json';
+  /** True once the host named a mapping itself: only then is fetching one worth a request. */
+  private _mappingUrlExplicit = false;
   private _catalogueUrl = '';
   private _eyesUrl = DEFAULT_EYES_URL;
   private _hardwareUrl = DEFAULT_HARDWARE_URL;
@@ -183,6 +186,7 @@ export class PibRobotView extends HTMLElement {
     }
     if (this.hasAttribute('mapping-url')) {
       this._mappingUrl = this.getAttribute('mapping-url')!;
+      this._mappingUrlExplicit = true;
     }
     if (this.hasAttribute('catalogue-url')) {
       this._catalogueUrl = this.getAttribute('catalogue-url')!;
@@ -212,6 +216,7 @@ export class PibRobotView extends HTMLElement {
       if (this.isConnected) void this.load();
     } else if (name === 'mapping-url' && value != null) {
       this._mappingUrl = value;
+      this._mappingUrlExplicit = true;
       if (this.isConnected) void this.load();
     } else if (name === 'catalogue-url') {
       this._catalogueUrl = value ?? '';
@@ -250,6 +255,7 @@ export class PibRobotView extends HTMLElement {
   }
   set mappingUrl(v: string) {
     this._mappingUrl = v;
+    this._mappingUrlExplicit = true;
     this.setAttribute('mapping-url', v);
   }
 
@@ -489,7 +495,12 @@ export class PibRobotView extends HTMLElement {
   approve(source: JointChangeSource = 'ui'): void {
     if (this._estopped || this._effectiveMode !== 'command') return;
     if (this._inFlightCommand) return;
-    if (!this._mapping || !motorLimitsProvided(this._mapping, this._motorLimits)) return;
+    // A legacy model needs every motor limit; a native one needs the catalogue and a limit per
+    // driven joint, which is what unblocked the command mode in the first place.
+    const ready = this._mapping
+      ? motorLimitsProvided(this._mapping, this._motorLimits)
+      : this.nativeCommandReady();
+    if (!ready) return;
     if (Object.keys(this._pendingJoints).length === 0) return;
     this.ensureCommandScheduler();
     this.commandScheduler!.requestFlush(source);
@@ -731,11 +742,35 @@ export class PibRobotView extends HTMLElement {
   }
 
   /**
-   * Fetch a named pose from the backend and take it: joints in the picture, and - in command
-   * mode - the same values sent to the robot.
+   * A pose notice lives in `#notices` next to the guard banners: a pose that cannot be taken is a
+   * statement about the pose, not an inverse-kinematics problem, and the old drag-status line said
+   * "Keine Inverse Kinematik" for a plain 404.
    */
-  private async applyNamedPose(name: string): Promise<void> {
-    if (!this._posesUrl || !this._mapping) return;
+  private setPoseNotice(message: string | null): void {
+    const el = this.shadow.querySelector('#pose-status') as HTMLElement | null;
+    if (!el) return;
+    el.textContent = message ?? '';
+    // The `.on` class is what shows a notice here; the `hidden` attribute stays as it is on the
+    // other banners, so toggling never fights the stylesheet.
+    el.classList.toggle('on', !!message);
+  }
+
+  /**
+   * Fetch a named pose from the backend and take it: joints in the picture, and - in command
+   * mode - the same values sent to the robot. A legacy model answers with motor positions in
+   * centidegrees; a native model answers with model joint radians and needs no mapping at all.
+   */
+  private async applyNamedPose(name: string, poseId?: string): Promise<void> {
+    if (!this._posesUrl || (!this._mapping && !this._catalogue)) return;
+    this.setPoseNotice(null);
+    if (this._mapping) await this.applyMotorPose(name);
+    else await this.applyNativePose(name, poseId);
+  }
+
+  /** Legacy path: the backend speaks motor names and centidegrees. */
+  private async applyMotorPose(name: string): Promise<void> {
+    const mapping = this._mapping;
+    if (!mapping) return;
     const url = `${this._posesUrl.replace(/\/$/, '')}/by-name/${encodeURIComponent(name)}`;
     try {
       const response = await fetch(url, { headers: { Accept: 'application/json' } });
@@ -747,7 +782,7 @@ export class PibRobotView extends HTMLElement {
         motorPositions?: { motorName: string; position: number }[];
       };
       const byMotor = new Map(
-        this._mapping.joints.filter((e) => e.motor).map((e) => [e.motor as string, e]),
+        mapping.joints.filter((e) => e.motor).map((e) => [e.motor as string, e]),
       );
       let applied = 0;
       for (const { motorName, position } of body.motorPositions ?? []) {
@@ -764,24 +799,142 @@ export class PibRobotView extends HTMLElement {
         this.showDragStatus({ kind: 'unavailable', reason: `Pose "${name}" hat keine Gelenke` });
         return;
       }
-      this.applyJointStates('api');
-      this.syncPose();
-      this.onDemand?.requestRender();
-      if (this._effectiveMode === 'command') {
-        this.ensureCommandScheduler();
-        this.commandScheduler!.requestFlush('api');
-      }
+      this.commitPose();
     } catch {
       this.showDragStatus({ kind: 'unavailable', reason: `Pose "${name}" nicht erreichbar` });
+    }
+  }
+
+  /**
+   * Native path: `GET <poses>/<poseId>/joints` or `<poses>/by-name/<name>/joints` answers with
+   * `{ joints: [{ key, urdfJoint, rad }] }`. Slashes in the name stay readable - both Nginx with
+   * Werkzeug and Flask route `Startup/Resting` as a path, and some proxies refuse a `%2F`.
+   */
+  private nativePoseUrl(name: string, poseId?: string): string {
+    const base = this._posesUrl.replace(/\/$/, '');
+    if (poseId) return `${base}/${encodeURIComponent(poseId)}/joints`;
+    return `${base}/by-name/${name.split('/').map(encodeURIComponent).join('/')}/joints`;
+  }
+
+  private async applyNativePose(name: string, poseId?: string): Promise<void> {
+    const url = this.nativePoseUrl(name, poseId);
+    let joints: { key?: string; urdfJoint?: string; rad?: number }[];
+    try {
+      const response = await fetch(url, { headers: { Accept: 'application/json' } });
+      if (!response.ok) {
+        this.setPoseNotice(`Pose "${name}" nicht verfügbar`);
+        return;
+      }
+      const body = (await response.json()) as {
+        joints?: { key?: string; urdfJoint?: string; rad?: number }[];
+      };
+      joints = body.joints ?? [];
+    } catch {
+      this.setPoseNotice(`Pose "${name}" nicht erreichbar`);
+      return;
+    }
+    if (!joints.length) {
+      this.setPoseNotice(`Pose "${name}" hat keine Gelenke`);
+      return;
+    }
+
+    // Everything is validated before a single joint moves: a pose that names one joint the robot
+    // may not take is refused as a whole, never sent as a partial command.
+    const byKey = this._catalogue ? catalogueByKey(this._catalogue) : null;
+    const targets: Record<string, number> = {};
+    for (const joint of joints) {
+      const urdfJoint = joint.urdfJoint ?? (joint.key ? byKey?.get(joint.key)?.urdfJoint : null);
+      if (!urdfJoint || typeof joint.rad !== 'number' || !Number.isFinite(joint.rad)) continue;
+      const rad = this.poseRadWithinLimits(urdfJoint, joint.rad);
+      if (rad == null) return;
+      targets[urdfJoint] = rad;
+    }
+    if (!Object.keys(targets).length) {
+      this.setPoseNotice(`Pose "${name}" nennt keine bekannten Gelenke`);
+      return;
+    }
+
+    this._jointStates = applyModelOrMapping(
+      { ...this._jointStates, ...targets },
+      this._model,
+      this._mapping,
+    );
+    for (const urdfJoint of Object.keys(targets)) {
+      // A pose is a measurement the hardware has to follow, not a slider the user owns: keeping
+      // the joint in `_uiOwned` would freeze it against every later `/joint_states` frame and hide
+      // an SSR or controller failure behind a picture that still shows the pose.
+      this._uiOwned.delete(urdfJoint);
+      const radians = this._jointStates[urdfJoint]!;
+      this.panel?.setJointUi(urdfJoint, radians);
+      if (this._effectiveMode === 'command') this._pendingJoints[urdfJoint] = radians;
+    }
+    this.commitPose();
+  }
+
+  /**
+   * The radian a pose asks for, or null when it may not be taken. Without a limit the joint is not
+   * commandable, so the pose is refused; a hair outside the range (rounding in the stored pose) is
+   * clamped with a warning, a real overshoot is refused with a notice naming the joint.
+   */
+  private poseRadWithinLimits(urdfJoint: string, rad: number): number | null {
+    if (this._effectiveMode !== 'command') return rad;
+    const limit = this._jointLimits?.[urdfJoint];
+    if (!limit) {
+      this.setPoseNotice(`Pose nicht anwendbar: keine Gelenkgrenzen für "${urdfJoint}"`);
+      return null;
+    }
+    const lo = Math.min(limit.min, limit.max);
+    const hi = Math.max(limit.min, limit.max);
+    if (rad < lo - 1e-3 || rad > hi + 1e-3) {
+      this.setPoseNotice(
+        `Pose nicht anwendbar: "${urdfJoint}" mit ${rad.toFixed(3)} rad außerhalb ` +
+          `[${lo.toFixed(3)}, ${hi.toFixed(3)}]`,
+      );
+      return null;
+    }
+    if (rad < lo || rad > hi) {
+      const clamped = Math.min(hi, Math.max(lo, rad));
+      console.warn(
+        `pose: "${urdfJoint}" ${rad.toFixed(4)} rad rounded onto its limit ${clamped.toFixed(4)}`,
+      );
+      return clamped;
+    }
+    return rad;
+  }
+
+  /** Redraw the model for the joint states a pose just wrote, then hand them to the robot. */
+  private commitPose(): void {
+    this.applyJointStates('api');
+    this.syncPose();
+    this.onDemand?.requestRender();
+    if (this._effectiveMode === 'command') {
+      this.ensureCommandScheduler();
+      this.commandScheduler!.requestFlush('api');
     }
   }
 
   private async loadPosesList(): Promise<void> {
     const select = this.shadow.querySelector('#pose-select') as HTMLSelectElement | null;
     if (!select) return;
-    const placeholder = '<option value="">Pose wählen …</option>';
+    // Pose names come from the backend and end up in the DOM: building the options as nodes keeps
+    // a name like `<script>` or `"` a name instead of markup.
+    const fill = (poses: { poseId?: string; name: string; active?: boolean }[]) => {
+      select.replaceChildren();
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = 'Pose wählen …';
+      select.appendChild(placeholder);
+      for (const pose of poses) {
+        if (!pose.name) continue;
+        const opt = document.createElement('option');
+        opt.value = pose.poseId || pose.name;
+        opt.textContent = pose.name;
+        if (pose.poseId) opt.dataset.poseId = pose.poseId;
+        select.appendChild(opt);
+      }
+    };
     if (!this._posesUrl) {
-      select.innerHTML = placeholder;
+      fill([]);
       return;
     }
     try {
@@ -789,20 +942,15 @@ export class PibRobotView extends HTMLElement {
         headers: { Accept: 'application/json' },
       });
       if (!response.ok) {
-        select.innerHTML = placeholder;
+        fill([]);
         return;
       }
       const body = (await response.json()) as
         | { poses?: { poseId?: string; name: string; active?: boolean }[] }
         | { poseId?: string; name: string; active?: boolean }[];
-      const poses = Array.isArray(body) ? body : (body.poses ?? []);
-      const opts = poses
-        .filter((p) => p.name)
-        .map((p) => `<option value="${p.name}">${p.name}</option>`)
-        .join('');
-      select.innerHTML = placeholder + opts;
+      fill(Array.isArray(body) ? body : (body.poses ?? []));
     } catch {
-      select.innerHTML = placeholder;
+      fill([]);
     }
   }
 
@@ -816,9 +964,10 @@ export class PibRobotView extends HTMLElement {
     });
     const poseSelect = root.querySelector('#pose-select') as HTMLSelectElement | null;
     poseSelect?.addEventListener('change', () => {
-      const name = poseSelect.value;
+      const option = poseSelect.selectedOptions[0];
+      const name = option?.textContent ?? poseSelect.value;
       if (!name) return;
-      void this.applyNamedPose(name);
+      void this.applyNamedPose(name, option?.dataset.poseId || undefined);
       poseSelect.value = '';
     });
     void this.loadPosesList();
@@ -1103,7 +1252,12 @@ export class PibRobotView extends HTMLElement {
     try {
       const [model, mappingLoad, manifestLoad, catalogueLoad] = await Promise.all([
         fetchModel(this._modelUrl),
-        loadMapping(this._mappingUrl),
+        // A native model that names a catalogue does not need the legacy mapping, and probing
+        // `./mapping.json` on such a host asks for a file that is not there: the static server
+        // answers with its HTML fallback and the console logs a JSON parse error for nothing.
+        this._catalogueUrl && !this._mappingUrlExplicit
+          ? Promise.resolve({ mapping: null, loadError: 'mapping-url omitted' })
+          : loadMapping(this._mappingUrl),
         fetchModelManifest(this._modelUrl),
         this._catalogueUrl
           ? loadCatalogue(this._catalogueUrl)
@@ -1305,8 +1459,12 @@ export class PibRobotView extends HTMLElement {
 
   private syncCommandedPanel(): void {
     if (!this.panel) return;
+    // Driven joints come from the mapping or, on a native model, from the catalogue - the same two
+    // authorities the panel builds its rows from.
     const driven = new Set(
-      this._mapping?.joints.filter((e) => e.class === 'driven').map((e) => e.urdfJoint) ?? [],
+      this._mapping
+        ? this._mapping.joints.filter((e) => e.class === 'driven').map((e) => e.urdfJoint)
+        : (this._catalogue?.joints.map((j) => j.urdfJoint) ?? []),
     );
     for (const name of driven) {
       const v = this._commandedStates[name];

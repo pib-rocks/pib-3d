@@ -408,7 +408,9 @@ export function buildJointPanel(opts: JointPanelOptions): JointPanelHandles {
 
   const setCommandedJoint = (jointName: string, radians: number | null) => {
     const entry = mappingByJoint.get(jointName);
-    if (entry?.class !== 'driven') return;
+    // A native model has no mapping: its catalogue names the driven joints, so the Soll marker
+    // has to reach those rows too - otherwise a commanded native pose shows no target at all.
+    if (entry?.class !== 'driven' && !(!entry && !!nativeEntryFor(jointName))) return;
     if (radians == null) commanded.delete(jointName);
     else commanded.set(jointName, radians);
     const m = motionByJoint.get(jointName);

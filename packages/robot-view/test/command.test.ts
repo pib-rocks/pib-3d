@@ -8,8 +8,15 @@ import {
   motorLimitsProvided,
   validateDrivenValue,
 } from '../src/joints/commandPath.js';
+import { buildJointPanel } from '../src/joints/panel.js';
+import { catalogueByUrdf, type JointCatalogue } from '../src/joints/catalogue.js';
 import type { JointMappingEntry } from '../src/joints/mapping.js';
-import type { MotorLimitMap } from '../src/types.js';
+import type {
+  JointLimitMap,
+  MotionEntry,
+  MotorLimitMap,
+  RobotModel,
+} from '../src/types.js';
 
 const elbowEntry: JointMappingEntry = {
   urdfJoint: 'rotation_elbow',
@@ -253,6 +260,310 @@ describe('PibRobotView command lifecycle', () => {
     );
     expect(values).toHaveLength(1);
     expect(values[0]!.rotation_elbow).toBeCloseTo((30 * Math.PI) / 180, 6);
+  });
+
+  // --- native poses: a model without a mapping answers in model joint radians ----------------
+
+  const NATIVE_MODEL: RobotModel = {
+    build: 'native-pose-test',
+    links: [
+      { name: 'base', mesh: 'base.glb' },
+      { name: 'upper', mesh: 'upper.glb' },
+      { name: 'fore', mesh: 'fore.glb' },
+      { name: 'hand', mesh: 'hand.glb' },
+    ],
+    joints: [
+      {
+        name: 'dof_elbow_right',
+        type: 'revolute',
+        parent: 'upper',
+        child: 'fore',
+        origin: { xyz: [0, 0, 0], rpy: [0, 0, 0] },
+        axis: [0, 0, 1],
+        limit: { lower: -1.5, upper: 1.5 },
+      },
+      {
+        name: 'dof_elbow_right_follower',
+        type: 'revolute',
+        parent: 'fore',
+        child: 'hand',
+        origin: { xyz: [0, 0, 0], rpy: [0, 0, 0] },
+        axis: [0, 0, 1],
+        limit: { lower: -0.75, upper: 0.75 },
+        mimic: { joint: 'dof_elbow_right', multiplier: 0.5, offset: 0 },
+      },
+    ],
+  };
+
+  const NATIVE_CATALOGUE: JointCatalogue = {
+    schemaVersion: 1,
+    variant: 'test',
+    joints: [
+      {
+        key: 'elbow_right',
+        urdfJoint: 'dof_elbow_right',
+        type: 'revolute',
+        limitsRad: [-1.5, 1.5],
+        nominalDeg: [-85.94, 85.94],
+        mimic: null,
+      },
+    ],
+    followers: [
+      {
+        urdfJoint: 'dof_elbow_right_follower',
+        follows: 'dof_elbow_right',
+        multiplier: 0.5,
+        ratio: '1/2',
+        offset: 0,
+      },
+    ],
+  };
+
+  const NATIVE_LIMITS: JointLimitMap = { dof_elbow_right: { min: -1.5, max: 1.5 } };
+
+  /**
+   * A native element with a real panel: the Soll marker only exists if the panel built the row, so
+   * a mocked handle would prove nothing about what the user sees.
+   */
+  function mountNative() {
+    const el = new PibRobotView();
+    const motions = NATIVE_MODEL.joints.map((joint) => ({
+      joint,
+      motion: new THREE.Object3D(),
+      axis: new THREE.Vector3(...joint.axis),
+    }));
+    const internal = el as unknown as {
+      _model: RobotModel;
+      _catalogue: JointCatalogue;
+      _mapping: null;
+      _modelConsistency: { ok: boolean; reason: string | null };
+      _mode: 'command';
+      _effectiveMode: 'command';
+      _jointLimits: JointLimitMap | null;
+      _posesUrl: string;
+      _jointStates: Record<string, number>;
+      _actualJoints: Record<string, number>;
+      _acceptedJoints: Record<string, number>;
+      _pendingJoints: Record<string, number>;
+      _uiOwned: Set<string>;
+      motionByJoint: Map<string, (typeof motions)[number]>;
+      panel: { setJointUi: (j: string, v: number) => void } | null;
+      onDemand: { requestRender: () => void; dispose: () => void } | null;
+      applyNamedPose: (name: string, poseId?: string) => Promise<void>;
+    };
+    internal._model = NATIVE_MODEL;
+    internal._catalogue = NATIVE_CATALOGUE;
+    internal._mapping = null;
+    internal._modelConsistency = { ok: true, reason: null };
+    internal._mode = 'command';
+    internal._effectiveMode = 'command';
+    internal._jointLimits = { ...NATIVE_LIMITS };
+    internal._posesUrl = '/api/pose';
+    internal._jointStates = { dof_elbow_right: 0 };
+    internal._actualJoints = { dof_elbow_right: 0 };
+    internal._acceptedJoints = { dof_elbow_right: 0 };
+    internal._pendingJoints = {};
+    internal.motionByJoint = new Map(motions.map((m) => [m.joint.name, m]));
+    internal.onDemand = { requestRender: vi.fn(), dispose: vi.fn() };
+    internal.panel = buildJointPanel({
+      root: el.shadowRoot!,
+      model: NATIVE_MODEL,
+      parentOf: new Map(NATIVE_MODEL.joints.map((j) => [j.child, j.parent])),
+      motions,
+      mappingByJoint: new Map(),
+      catalogueByUrdf: catalogueByUrdf(NATIVE_CATALOGUE),
+      jointLimits: internal._jointLimits,
+      onJointChange: () => {},
+      onRequestRender: () => {},
+    });
+    return { el, internal };
+  }
+
+  function poseFetch(body: unknown, ok = true) {
+    return vi.fn(async () => ({ ok, json: async () => body }));
+  }
+
+  async function withFetch<T>(
+    mock: ReturnType<typeof poseFetch>,
+    fn: () => Promise<T>,
+  ): Promise<T> {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = mock as unknown as typeof fetch;
+    try {
+      return await fn();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  }
+
+  it('takes a native pose by name from /by-name/<name>/joints and commands its joint radians', async () => {
+    const { el, internal } = mountNative();
+    const requests: Array<{ values: Record<string, number>; motors: Record<string, number>; native?: boolean }> = [];
+    el.addEventListener('commandrequest', (e) => {
+      requests.push((e as CustomEvent<(typeof requests)[number]>).detail);
+    });
+    const fetchMock = poseFetch({ joints: [{ key: 'elbow_right', rad: 0.4 }] });
+
+    await withFetch(fetchMock, () => internal.applyNamedPose('Startup/Resting'));
+    vi.advanceTimersByTime(0);
+
+    // The slash in the pose name stays a path segment: nothing is escaped that a router needs.
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/pose/by-name/Startup/Resting/joints');
+    expect(internal._jointStates.dof_elbow_right).toBeCloseTo(0.4, 9);
+    // The follower comes from the model mimic, not from the pose payload.
+    expect(internal._jointStates.dof_elbow_right_follower).toBeCloseTo(0.2, 9);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.native).toBe(true);
+    expect(requests[0]!.motors).toEqual({});
+    expect(requests[0]!.values.dof_elbow_right).toBeCloseTo(0.4, 9);
+    el.dispose();
+  });
+
+  it('takes a native pose by poseId from /<poseId>/joints', async () => {
+    const { el, internal } = mountNative();
+    const fetchMock = poseFetch({
+      joints: [
+        { key: 'elbow_right', rad: 0.25 },
+        { urdfJoint: 'dof_elbow_right', rad: 0.35 },
+      ],
+    });
+
+    await withFetch(fetchMock, () => internal.applyNamedPose('Greeting', 'pose-42'));
+
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/pose/pose-42/joints');
+    // The later entry for the same joint wins; a key resolves through the catalogue.
+    expect(internal._jointStates.dof_elbow_right).toBeCloseTo(0.35, 9);
+    expect(internal._jointStates.dof_elbow_right_follower).toBeCloseTo(0.175, 9);
+    el.dispose();
+  });
+
+  it('leaves a native pose joint unowned, so live samples still move it', async () => {
+    const { el, internal } = mountNative();
+    const fetchMock = poseFetch({ joints: [{ key: 'elbow_right', rad: 0.4 }] });
+    await withFetch(fetchMock, () => internal.applyNamedPose('Startup/Resting'));
+
+    // A pose is a measurement the hardware has to follow: the row must not be locked to it.
+    expect(internal._uiOwned.has('dof_elbow_right')).toBe(false);
+
+    el.setJointStateSample({
+      names: ['dof_elbow_right'],
+      positions: [0.9],
+      stampMs: 1000,
+    });
+    vi.advanceTimersByTime(500);
+    expect(el.jointStates.dof_elbow_right).toBeCloseTo(0.9, 6);
+    el.dispose();
+  });
+
+  it('shows the Soll marker on the native row once the pose is acknowledged', async () => {
+    const { el, internal } = mountNative();
+    let commandId = '';
+    el.addEventListener('commandrequest', (e) => {
+      commandId = (e as CustomEvent<{ commandId: string }>).detail.commandId;
+    });
+    const fetchMock = poseFetch({ joints: [{ key: 'elbow_right', rad: 0.4 }] });
+    await withFetch(fetchMock, () => internal.applyNamedPose('Startup/Resting'));
+    // The pose is queued on the send scheduler; the flush is what names the command.
+    vi.advanceTimersByTime(0);
+    expect(commandId).not.toBe('');
+
+    const marker = el.shadowRoot!.querySelector(
+      '[data-joint="dof_elbow_right"] .track .mark.soll',
+    ) as HTMLElement;
+    expect(marker).not.toBeNull();
+    expect(marker.classList.contains('on')).toBe(false);
+
+    el.confirmCommand(commandId);
+    expect(marker.classList.contains('on')).toBe(true);
+    expect(marker.style.left).not.toBe('');
+    el.dispose();
+  });
+
+  it('approves a native pending command without a mapping', () => {
+    const { el, internal } = mountNative();
+    const requests: Array<{ native?: boolean; values: Record<string, number> }> = [];
+    el.addEventListener('commandrequest', (e) => {
+      requests.push((e as CustomEvent<(typeof requests)[number]>).detail);
+    });
+    internal._pendingJoints = { dof_elbow_right: 0.3 };
+
+    el.approve('api');
+    vi.advanceTimersByTime(0);
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.native).toBe(true);
+    expect(requests[0]!.values.dof_elbow_right).toBeCloseTo(0.3, 9);
+    el.dispose();
+  });
+
+  it('clamps a pose value a hair outside the joint limit and warns', async () => {
+    const { el, internal } = mountNative();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const requests: Array<{ values: Record<string, number> }> = [];
+    el.addEventListener('commandrequest', (e) => {
+      requests.push((e as CustomEvent<(typeof requests)[number]>).detail);
+    });
+    const fetchMock = poseFetch({ joints: [{ key: 'elbow_right', rad: 1.5005 }] });
+    let warned: string[] = [];
+    try {
+      await withFetch(fetchMock, () => internal.applyNamedPose('Startup/Resting'));
+      vi.advanceTimersByTime(0);
+      warned = warn.mock.calls.map((call) => String(call[0]));
+    } finally {
+      warn.mockRestore();
+    }
+
+    expect(internal._jointStates.dof_elbow_right).toBeCloseTo(1.5, 6);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.values.dof_elbow_right).toBeCloseTo(1.5, 6);
+    expect(warned.some((line) => line.includes('dof_elbow_right'))).toBe(true);
+    el.dispose();
+  });
+
+  it('refuses a pose outside the joint limit and commands nothing', async () => {
+    const { el, internal } = mountNative();
+    const requests: unknown[] = [];
+    el.addEventListener('commandrequest', (e) => requests.push(e));
+    const fetchMock = poseFetch({ joints: [{ key: 'elbow_right', rad: 1.6 }] });
+
+    await withFetch(fetchMock, () => internal.applyNamedPose('Startup/Resting'));
+    vi.advanceTimersByTime(0);
+
+    expect(requests).toHaveLength(0);
+    expect(internal._jointStates.dof_elbow_right).toBe(0);
+    expect(internal._pendingJoints).toEqual({});
+    const notice = el.shadowRoot!.querySelector('#pose-status') as HTMLElement;
+    expect(notice.classList.contains('on')).toBe(true);
+    expect(notice.textContent).toContain('dof_elbow_right');
+    el.dispose();
+  });
+
+  it('refuses a pose for a joint without limits before moving any joint', async () => {
+    const { el, internal } = mountNative();
+    internal._jointLimits = null;
+    const fetchMock = poseFetch({ joints: [{ key: 'elbow_right', rad: 0.4 }] });
+
+    await withFetch(fetchMock, () => internal.applyNamedPose('Startup/Resting'));
+
+    expect(internal._jointStates.dof_elbow_right).toBe(0);
+    const notice = el.shadowRoot!.querySelector('#pose-status') as HTMLElement;
+    expect(notice.classList.contains('on')).toBe(true);
+    expect(notice.textContent).toContain('Gelenkgrenzen');
+    el.dispose();
+  });
+
+  it('reports an unreachable native pose in #pose-status, not in the IK line', async () => {
+    const { el, internal } = mountNative();
+    const fetchMock = poseFetch({}, false);
+
+    await withFetch(fetchMock, () => internal.applyNamedPose('Nope'));
+
+    const notice = el.shadowRoot!.querySelector('#pose-status') as HTMLElement;
+    expect(notice.classList.contains('on')).toBe(true);
+    expect(notice.textContent).toContain('Nope');
+    const ik = el.shadowRoot!.querySelector('#ik-status') as HTMLElement;
+    expect(ik.hidden).toBe(true);
+    el.dispose();
   });
 
   it('coalesces a fast drag into one command with the latest value', () => {
