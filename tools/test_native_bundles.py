@@ -197,7 +197,7 @@ class NativeExportFixture:
         self.root = pathlib.Path(root)
         self.root.mkdir(parents=True, exist_ok=True)
 
-    def directory(self, spec):
+    def directory(self, spec, *, glb=False):
         """The extracted export of one variant: `<root>/<package>/urdf|meshes`."""
         fixture = native_fixture.Fixture(
             self.root / spec.package_name, urdf_name=spec.urdf_name.removesuffix(".urdf")
@@ -208,12 +208,12 @@ class NativeExportFixture:
             )
         else:
             xml = native_fixture.fixture_xml()
-        fixture.write(xml)
+        fixture.write(xml.replace(".stl", ".glb") if glb else xml)
         return fixture.root
 
-    def build(self, spec, path):
+    def build(self, spec, path, *, glb=False):
         """Zip one variant's export, laid out exactly like the delivered archive."""
-        export = self.directory(spec)
+        export = self.directory(spec, glb=glb)
         with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
             for file in sorted(export.rglob("*")):
                 if file.is_file():
@@ -239,11 +239,11 @@ class BuildNativeBundlesTest(unittest.TestCase):
     def test_pinned_source_hashes_are_documented(self):
         self.assertEqual(
             build_native_bundles.ADVANCED_ARCHIVE_SHA256,
-            "dfe664865b16d4b12ea4972349be95f1344dc636b963517c7265e676c71b9f7c",
+            "462af53b9b4375fe28693c8bc6b0e70a60d35e19944125280385f0e4ac72e800",
         )
         self.assertEqual(
             build_native_bundles.EDU_ARCHIVE_SHA256,
-            "d100d51d82f5d08753452da0c03bade656b6e9174fb6a30e912671fc6278f38f",
+            "65f59d1140276ebe6568faef8a75a53f668a5e2d11f13cdc751272196c2e553a",
         )
         specs = {spec.name: spec for spec in build_native_bundles.VARIANTS}
         self.assertEqual(specs["pib5advanced"].package_name, "pib_5s")
@@ -252,6 +252,31 @@ class BuildNativeBundlesTest(unittest.TestCase):
         self.assertEqual(specs["pib5edu"].package_name, "pib")
         self.assertEqual(specs["pib5edu"].archive_rel(), "pib/urdf/pib.urdf")
         self.assertEqual(specs["pib5edu"].urdf_rel(), "urdf/pib.urdf")
+
+    def test_verified_archive_can_have_a_temporary_download_name(self):
+        for spec in build_native_bundles.VARIANTS:
+            info = {"path": "/tmp/download.zip", "kind": "zip", "verified": True}
+            self.assertEqual(build_native_bundles.source_archive(spec, info), spec.archive_name)
+            info["verified"] = False
+            self.assertEqual(build_native_bundles.source_archive(spec, info), "download.zip")
+            info["kind"] = "directory"
+            self.assertIsNone(build_native_bundles.source_archive(spec, info))
+
+    def test_glb_plan_follows_meshes_even_for_renamed_exports(self):
+        exports = NativeExportFixture(self.tmp / "glb-exports")
+        adv, edu = [exports.build(spec, self.tmp / f"{spec.name}.zip", glb=True)
+                    for spec in build_native_bundles.VARIANTS]
+        args = ["--version", "v-local", "--edu", edu, "--dry-run", "--allow-unverified"]
+        result = self.run_bundles(*args, "--advanced", adv)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for entry in json.loads(result.stdout)["variants"]:
+            self.assertIn("--pib-finish --pib-exterior", entry["steps"][1])
+        edu_only = self.run_bundles(*args, "--edu-only", "--no-optimize")
+        self.assertEqual(edu_only.returncode, 0, edu_only.stderr)
+        entry, = json.loads(edu_only.stdout)["variants"]
+        self.assertEqual(entry["variant"], "pib5edu")
+        self.assertIn("--pib-finish --no-optimize", entry["steps"][1])
+        self.assertNotIn("--pib-exterior", entry["steps"][1])
 
     # 2 -------------------------------------------------------------------
     def test_dry_run_reads_both_exports_and_writes_nothing(self):
@@ -283,6 +308,7 @@ class BuildNativeBundlesTest(unittest.TestCase):
             self.assertEqual(entry["mimic"], 16)
             self.assertEqual(entry["meshes"], 45)
             self.assertTrue(entry["steps"])
+            self.assertNotIn("--pib-finish", entry["steps"][1])
             self.assertTrue(
                 entry["archive"].endswith(f"robot-model-v0.2.0-{name}.zip"), entry["archive"]
             )
@@ -362,16 +388,17 @@ class BuildNativeBundlesTest(unittest.TestCase):
 
     # 5 -------------------------------------------------------------------
     def test_edu_hash_mismatch_is_rejected_after_advanced_passes(self):
-        # Point both flags at the EDU archive: the first variant then fails its own pin.
+        with zipfile.ZipFile(self.advanced) as archive:
+            archive.extractall(self.tmp / "unpacked")
         result = self.run_bundles(
             "--version", "v0.2.0",
-            "--advanced", self.edu,
+            "--advanced", self.tmp / "unpacked",
             "--edu", self.edu,
             "--out-dir", self.tmp / "dist",
             "--dry-run",
         )
         self.assertEqual(result.returncode, 1)
-        self.assertIn(build_native_bundles.ADVANCED_ARCHIVE_SHA256, result.stderr)
+        self.assertIn(build_native_bundles.EDU_ARCHIVE_SHA256, result.stderr)
 
     # 6 -------------------------------------------------------------------
     def test_missing_export_is_named(self):
@@ -520,8 +547,7 @@ class FullPipelineTest(unittest.TestCase):
             # Counts come from the build, and match the model contract.
             self.assertEqual(entry["packageName"], package)
             self.assertEqual(entry["sourceArchive"],
-                             "pib_advanced_2026-12-12_STL.zip" if name == "pib5advanced"
-                             else "pib_edu_URDF_2026-12-14_Zero_STL.zip")
+                             "advanced.zip" if name == "pib5advanced" else "edu.zip")
             self.assertEqual(entry["links"], 45)
             self.assertEqual(entry["joints"], 44)
             self.assertEqual(entry["driven"], 26)
@@ -591,6 +617,17 @@ class ReleaseNotesTest(unittest.TestCase):
     def setUp(self):
         self.notes = release_notes.render("v0.2.0")
 
+    def test_notes_without_exports_only_list_the_viewer_and_legacy_model(self):
+        legacy = run_tool(NOTES, "--tag", "v0.2.0", "--legacy-only")
+        self.assertEqual(legacy.returncode, 0, legacy.stderr)
+        version = json.loads(release_notes.VIEW_PACKAGE.read_text(encoding="utf-8"))["version"]
+        self.assertIn(f"pib-robot-view-{version}.tgz", legacy.stdout)
+        self.assertIn("robot-model-v0.2.0.zip", legacy.stdout)
+        for spec in build_native_bundles.VARIANTS:
+            self.assertNotIn(spec.name, legacy.stdout)
+            self.assertNotIn(spec.archive_name, legacy.stdout)
+            self.assertNotIn(spec.archive_sha256, legacy.stdout)
+
     # 1 -------------------------------------------------------------------
     def test_names_both_variant_assets(self):
         self.assertIn("robot-model-v0.2.0-pib5advanced.zip", self.notes)
@@ -616,13 +653,13 @@ class ReleaseNotesTest(unittest.TestCase):
 
     # 4 -------------------------------------------------------------------
     def test_lists_both_source_hashes(self):
-        self.assertIn("pib_advanced_2026-12-12_STL.zip", self.notes)
+        self.assertIn("pib_advanced_URDF_2026-12-16_1813_Zero_GLB.zip", self.notes)
         self.assertIn(
-            "dfe664865b16d4b12ea4972349be95f1344dc636b963517c7265e676c71b9f7c", self.notes
+            "462af53b9b4375fe28693c8bc6b0e70a60d35e19944125280385f0e4ac72e800", self.notes
         )
-        self.assertIn("pib_edu_URDF_2026-12-14_Zero_STL.zip", self.notes)
+        self.assertIn("pib_edu_URDF_2026-12-16_1803_Zero_GLB.zip", self.notes)
         self.assertIn(
-            "d100d51d82f5d08753452da0c03bade656b6e9174fb6a30e912671fc6278f38f", self.notes
+            "65f59d1140276ebe6568faef8a75a53f668a5e2d11f13cdc751272196c2e553a", self.notes
         )
 
     # 5 -------------------------------------------------------------------

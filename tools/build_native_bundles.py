@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Build the native robot model bundles, one archive per variant.
 
-Two CAD exports are delivered, one per robot variant. They are the same 45-link,
-44-joint tree and differ only in the package their meshes live under, so the
-build is the same pipeline twice:
+The two CAD exports have different meshes and package names. Both use a
+45-link, 44-joint tree and the same pipeline:
 
     native_model.py     validate the export, inject the 16 finger <mimic>
                         couplings and write the joint catalogue
@@ -11,20 +10,15 @@ build is the same pipeline twice:
     pack_robot_model.py one installable archive per variant, stamped with
                         --variant and packed with --no-mapping
 
-The source archives are pinned by SHA-256, so an export that changed under the
-same name cannot slip into a release unnoticed:
-
-    pib_advanced_2026-12-12_STL.zip
-        dfe664865b16d4b12ea4972349be95f1344dc636b963517c7265e676c71b9f7c
-    pib_edu_URDF_2026-12-14_Zero_STL.zip
-        d100d51d82f5d08753452da0c03bade656b6e9174fb6a30e912671fc6278f38f
+The two GLB source archives are pinned by SHA-256 below. A changed
+export must be reviewed even if its file name remains the same.
 
 ``--allow-unverified`` skips that check for a re-export; a plain directory (an
 already extracted export) is never hash-checked because it has no archive bytes.
 
-    python3 tools/build_native_bundles.py --version v0.2.0 \\
-        --advanced ~/Downloads/pib_advanced_2026-12-12_STL.zip \\
-        --edu ~/Downloads/pib_edu_URDF_2026-12-14_Zero_STL.zip
+    python3 tools/build_native_bundles.py --version v0.15.0 \\
+        --advanced ~/Downloads/pib_advanced_URDF_2026-12-16_1813_Zero_GLB.zip \\
+        --edu ~/Downloads/pib_edu_URDF_2026-12-16_1803_Zero_GLB.zip
 
 Writes ``<out-dir>/robot-model-<version>-pib5advanced.zip`` and
 ``<out-dir>/robot-model-<version>-pib5edu.zip``, each with a ``.sha256`` next to
@@ -45,6 +39,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -56,10 +51,10 @@ BUILD_WEB_ASSETS = TOOLS / "build_web_assets.py"
 PACK_ROBOT_MODEL = TOOLS / "pack_robot_model.py"
 
 # The delivered CAD exports, pinned. See tools/README.md.
-ADVANCED_ARCHIVE_SHA256 = "dfe664865b16d4b12ea4972349be95f1344dc636b963517c7265e676c71b9f7c"
-EDU_ARCHIVE_SHA256 = "d100d51d82f5d08753452da0c03bade656b6e9174fb6a30e912671fc6278f38f"
-ADVANCED_ARCHIVE_NAME = "pib_advanced_2026-12-12_STL.zip"
-EDU_ARCHIVE_NAME = "pib_edu_URDF_2026-12-14_Zero_STL.zip"
+ADVANCED_ARCHIVE_SHA256 = "462af53b9b4375fe28693c8bc6b0e70a60d35e19944125280385f0e4ac72e800"
+EDU_ARCHIVE_SHA256 = "65f59d1140276ebe6568faef8a75a53f668a5e2d11f13cdc751272196c2e553a"
+ADVANCED_ARCHIVE_NAME = "pib_advanced_URDF_2026-12-16_1813_Zero_GLB.zip"
+EDU_ARCHIVE_NAME = "pib_edu_URDF_2026-12-16_1803_Zero_GLB.zip"
 
 VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")
 
@@ -242,10 +237,31 @@ def baked_stats(work):
     }
 
 
-def dry_run_variant(spec, source, tmp_root, allow_unverified, out_dir, version):
+def source_archive(spec, info):
+    """CI downloads under temporary names. Only attribute verified bytes to a pin."""
+    if info["verified"]:
+        return spec.archive_name
+    return Path(info["path"]).name if info["kind"] == "zip" else None
+
+
+def appearance_args(spec, urdf, optimize):
+    """Choose the print finish from the visual meshes, independent of the ZIP name."""
+    if spec.name not in ("pib5edu", "pib5advanced"):
+        return []
+    try:
+        refs = ET.parse(urdf).findall("./link/visual/geometry/mesh")
+    except ET.ParseError:
+        return []  # native_model reports the parse failure with the source path
+    if not refs or not all(m.get("filename", "").lower().endswith(".glb") for m in refs):
+        return []
+    return ["--pib-finish"] + (["--pib-exterior"] if optimize else [])
+
+
+def dry_run_variant(spec, source, tmp_root, allow_unverified, out_dir, version, optimize=True):
     work = tmp_root / spec.name
     work.mkdir(parents=True, exist_ok=True)
     package_root, urdf, info = prepare_source(spec, source, work, allow_unverified)
+    finish = appearance_args(spec, urdf, optimize)
     entry = {
         "variant": spec.name,
         "packageName": spec.package_name,
@@ -253,12 +269,14 @@ def dry_run_variant(spec, source, tmp_root, allow_unverified, out_dir, version):
         "sha256": None,
         "bytes": None,
         "source": dict(info, urdf=str(urdf), packageRoot=str(package_root)),
-        "sourceArchive": spec.archive_name,
+        "sourceArchive": source_archive(spec, info),
         "steps": [
             f"native_model.py --urdf {urdf} --package {package_root} "
             f"--package-name {spec.package_name} --variant {spec.name}",
             f"build_web_assets.py --urdf <tmp>/model.urdf --package-root {package_root} "
-            f"--mesh-prefix package://{spec.package_name}/ --out <tmp>/web",
+            f"--mesh-prefix package://{spec.package_name}/ --out <tmp>/web"
+            + "".join(" " + arg for arg in finish)
+            + ("" if optimize else " --no-optimize"),
             f"pack_robot_model.py --version {version} --variant {spec.name} --no-mapping "
             f"--web <tmp>/web --out {archive_path(out_dir, version, spec)}",
         ],
@@ -304,6 +322,8 @@ def build_variant(spec, source, tmp_root, allow_unverified, out_dir, version, op
         "--mesh-prefix", f"package://{spec.package_name}/",
         "--out", web,
     ]
+    finish = appearance_args(spec, model_urdf, optimize)
+    web_cmd.extend(finish)
     if not optimize:
         web_cmd.append("--no-optimize")
     run(web_cmd, f"{spec.name}: web assets")
@@ -332,7 +352,7 @@ def build_variant(spec, source, tmp_root, allow_unverified, out_dir, version, op
         "sha256File": str(sidecar),
         "bytes": archive.stat().st_size,
         "source": dict(info, urdf=str(urdf), packageRoot=str(package_root)),
-        "sourceArchive": spec.archive_name,
+        "sourceArchive": source_archive(spec, info),
     }
     entry.update(baked_stats(work))
     return entry
@@ -341,8 +361,11 @@ def build_variant(spec, source, tmp_root, allow_unverified, out_dir, version, op
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--version", required=True, help="model version written to version.json")
-    parser.add_argument("--advanced", required=True,
-                        help=f"pib5advanced export: {ADVANCED_ARCHIVE_NAME}, or its extracted directory")
+    variants = parser.add_mutually_exclusive_group(required=True)
+    variants.add_argument("--edu-only", action="store_true",
+                          help="build a new edu check export without requiring an Advanced archive")
+    variants.add_argument("--advanced",
+                          help=f"pib5advanced export: {ADVANCED_ARCHIVE_NAME}, or its extracted directory")
     parser.add_argument("--edu", required=True,
                         help=f"pib5edu export: {EDU_ARCHIVE_NAME}, or its extracted directory")
     parser.add_argument("--out-dir", default="dist",
@@ -371,10 +394,12 @@ def main(argv=None):
         with tempfile.TemporaryDirectory(prefix="pib-native-bundles-") as tmp:
             tmp_root = Path(tmp)
             for spec in VARIANTS:
+                if args.edu_only and spec.name != "pib5edu":
+                    continue
                 if args.dry_run:
                     entries.append(
                         dry_run_variant(spec, sources[spec.name], tmp_root,
-                                        args.allow_unverified, out_dir, version)
+                                        args.allow_unverified, out_dir, version, optimize=not args.no_optimize)
                     )
                 else:
                     entries.append(
