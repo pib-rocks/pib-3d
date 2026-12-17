@@ -12,10 +12,10 @@ on:
         description: "Existing tag to build the artifacts for"
         required: true
       advanced_export_url:
-        description: "Optional download URL of the pib5advanced CAD export (.zip)"
+        description: "Optional URL of the pinned pib5advanced URDF + GLB export (.zip)"
         required: false
       edu_export_url:
-        description: "Optional download URL of the pib5edu CAD export (.zip)"
+        description: "Optional URL of the pinned pib5edu URDF + GLB export (.zip)"
         required: false
 
 permissions:
@@ -35,6 +35,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ github.event.inputs.tag || github.ref }}
 
       - uses: actions/setup-node@v4
         with:
@@ -75,31 +76,41 @@ jobs:
 
       # Only runs when both export URLs are set. The two archives are hash-pinned inside
       # tools/build_native_bundles.py, so a changed export fails the release instead of
-      # shipping quietly. numpy, trimesh and tools/node_modules come from the bake step.
+      # shipping quietly. Keep CAD archives outside the git checkout and the upload set.
       - name: build the native bundles
+        id: native
         if: env.PIB_ADVANCED_EXPORT_URL != '' && env.PIB_EDU_EXPORT_URL != ''
         env:
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
+          OPENBLAS_NUM_THREADS: "1"
         run: |
           set -eu
-          pip install numpy trimesh
+          python -m pip install -r tools/requirements-glb.txt
           mkdir -p "$RUNNER_TEMP/native-sources"
+          advanced="$RUNNER_TEMP/native-sources/pib5advanced.zip"
+          edu="$RUNNER_TEMP/native-sources/pib5edu.zip"
           curl --fail --location --silent --show-error \
-            --output "$RUNNER_TEMP/native-sources/pib_advanced_2026-12-12_STL.zip" \
-            "$PIB_ADVANCED_EXPORT_URL"
+            --output "$advanced" "$PIB_ADVANCED_EXPORT_URL"
           curl --fail --location --silent --show-error \
-            --output "$RUNNER_TEMP/native-sources/pib_edu_URDF_2026-12-14_Zero_STL.zip" \
-            "$PIB_EDU_EXPORT_URL"
+            --output "$edu" "$PIB_EDU_EXPORT_URL"
           python tools/build_native_bundles.py \
             --version "$TAG" \
-            --advanced "$RUNNER_TEMP/native-sources/pib_advanced_2026-12-12_STL.zip" \
-            --edu "$RUNNER_TEMP/native-sources/pib_edu_URDF_2026-12-14_Zero_STL.zip" \
+            --advanced "$advanced" --edu "$edu" \
             --out-dir "$RUNNER_TEMP/native"
+          cd "$RUNNER_TEMP/native"
+          sha256sum --check "robot-model-$TAG-pib5advanced.zip.sha256" "robot-model-$TAG-pib5edu.zip.sha256"
 
       - name: render the release notes
         env:
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
-        run: python tools/release_notes.py --tag "$TAG" --out "$RUNNER_TEMP/release-notes.md"
+          NATIVE_BUILD: ${{ steps.native.outcome }}
+        run: |
+          options=()
+          if [ "$NATIVE_BUILD" = skipped ]; then
+            echo "::warning::Both CAD export URLs are required for native models. Packaging only the viewer and legacy model."
+            options+=(--legacy-only)
+          fi
+          python tools/release_notes.py --tag "$TAG" "${options[@]}" --out "$RUNNER_TEMP/release-notes.md"
 
       - name: upload to the release
         env:

@@ -42,11 +42,21 @@ jobs:
       - name: web asset contract
         run: python tools/test_build_web_assets.py
 
-      # The arms must mirror each other. Runs without the meshes: web/model.json carries the
-      # geometry the FK needs, so this is cheap enough to gate every push.
-      - name: mapping geometry guards
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: native GLB materials, normals and visibility
+        run: |
+          python -m pip install -r tools/requirements-glb.txt
+          npm ci --prefix tools
+          python tools/test_pib_finish.py
+
+      # Includes the arm symmetry and finger coupling guards for historical models.
+      - name: viewer, hardware and mapping tests
         working-directory: packages/robot-view
         run: |
           npm ci
-          npx vitest run test/armSymmetry.test.ts test/fingerCoupling.test.ts
+          npx tsc --noEmit
+          npm test
 

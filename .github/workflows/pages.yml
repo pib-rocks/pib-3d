@@ -27,12 +27,14 @@ jobs:
       - name: install
         run: pip install numpy trimesh
 
-      - name: bake the viewer meshes
-        run: python tools/build_web_assets.py
-
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
+
+      - name: bake the viewer meshes
+        run: |
+          npm ci --prefix tools
+          python tools/build_web_assets.py
 
       - name: build robot-view package
         run: |

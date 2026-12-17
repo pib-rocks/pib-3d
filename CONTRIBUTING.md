@@ -6,6 +6,7 @@
 |---|---|
 | `urdf/pib.urdf` | Onshape. Replace it with a new export, never edit it. |
 | `urdf/pib.control.urdf` | `tools/urdf_reduce.py`. Never edit by hand. |
+| `urdf/pib_*.generated.urdf`, `joints/*.catalogue.json` | `tools/native_model.py` from the two native Onshape exports |
 | `reduce_summary.json` | the reducer (maps links to the CAD parts inside them) |
 | `web/model.json` | `tools/build_web_assets.py` |
 | `web/meshes/` | `tools/build_web_assets.py`, not in git |
@@ -20,7 +21,12 @@
    to the committed one, and all four verification tests must pass.
 3. `make assets` and look at the viewer before you open the PR.
 
-## A new CAD export
+## A new native pib 5 export
+
+Follow [Native bundles](tools/README.md#native-bundles) to verify and bake both
+variants. Keep the 48-joint demo inputs and the CAD ZIPs separate.
+
+## A new control model export
 
 1. Replace `urdf/pib.urdf` and `meshes/`.
 2. `make check-meshes` (case-sensitive, catches renames).

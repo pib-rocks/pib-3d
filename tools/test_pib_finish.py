@@ -121,6 +121,9 @@ class AppearanceTest(unittest.TestCase):
                 box = trimesh.creation.box(extents=[.01, .01, .004])
                 if name == BUTTON:
                     box.apply_translation([0, 0, .021])
+                # Model a CAD box with separate normals on the three faces at each corner.
+                box.unmerge_vertices()
+                box.vertex_normals = np.repeat(box.face_normals, 3, axis=0)
                 mat = trimesh.visual.material.PBRMaterial(baseColorFactor=[value]*3 + [alpha])
                 box.visual = trimesh.visual.TextureVisuals(material=mat)
                 box.export(root / f"{name}.glb", include_normals=True)
@@ -150,6 +153,9 @@ class AppearanceTest(unittest.TestCase):
             for mesh in document["meshes"]:
                 for prim in mesh["primitives"]:
                     self.assertIn("NORMAL", prim["attributes"])
+                    if document["materials"][prim["material"]]["name"] == "pib-shell":
+                        normals = document["accessors"][prim["attributes"]["NORMAL"]]
+                        self.assertEqual(normals["count"], 24)
 
     def test_sharp_edge(self):
         zero, x, y, z = np.zeros(3), *np.eye(3)
