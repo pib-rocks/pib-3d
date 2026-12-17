@@ -40,6 +40,7 @@ import {
   type JointTelemetryByMotor,
 } from '../joints/panel.js';
 import { applyJointValue, formatJointLabel, fromUi, toUi } from '../joints/math.js';
+import { fingerLinkage } from '../joints/fingerLinkage.js';
 import { wirePicking } from '../interaction/picking.js';
 import { disposeObject3D, OnDemandRenderer } from '../render/onDemand.js';
 import { addFaceHardware, DEFAULT_EYES_URL, gifFrameSource, HEAD_LINK } from '../scene/faceHardware.js';
@@ -510,8 +511,8 @@ export class PibRobotView extends HTMLElement {
   cancelPending(): void {
     if (this._effectiveMode !== 'command') return;
     for (const joint of Object.keys(this._pendingJoints)) this._uiOwned.delete(joint);
-    this.clearPendingUi();
     this.revertPendingToAccepted();
+    this.clearPendingUi();
   }
 
   stop(source: 'ui' | 'api' = 'ui'): void {
@@ -619,6 +620,7 @@ export class PibRobotView extends HTMLElement {
 
   setJoint(name: string, radians: number): void {
     this._jointStates[name] = radians;
+    this.moveFingerFollowers(name, radians);
     const m = this.motionByJoint.get(name);
     if (m) {
       applyJointValue(m.joint, m.motion, m.axis, radians);
@@ -1275,6 +1277,10 @@ export class PibRobotView extends HTMLElement {
       ]);
       if (gen !== this.loadGeneration || this.disposed) return;
 
+      if (this._model !== model) {
+        this.liveInterp?.dispose();
+        this.liveInterp = null;
+      }
       this._model = model;
       this._manifest = manifestLoad.manifest;
       if (catalogueLoad.error) {
@@ -1412,6 +1418,8 @@ export class PibRobotView extends HTMLElement {
       });
 
       loading.style.display = 'none';
+      // A host can provide the first joint values before the model has loaded.
+      fingerLinkage(model)?.fill(this._jointStates);
       this.applyJointStates('api');
       this.syncPose();
       this.wireHandDrag();
@@ -1462,6 +1470,8 @@ export class PibRobotView extends HTMLElement {
   }
 
   private applyLiveFrame(values: Record<string, number>): void {
+    const hand = fingerLinkage(this._model);
+    let changed = false;
     for (const [name, radians] of Object.entries(values)) {
       this._actualJoints[name] = radians;
       const m = this.motionByJoint.get(name);
@@ -1469,11 +1479,15 @@ export class PibRobotView extends HTMLElement {
       // The slider (and the IK drag) is the master of a joint it commands: feeding the measured
       // value back makes the thumb and the ghost jump between Soll and Ist. Every other joint keeps
       // following the measurement - otherwise the panel would show a pose the robot is not in.
-      if (this._effectiveMode === 'command' && !this._estopped && this._uiOwned.has(name)) continue;
+      const driver = hand?.driverOf.get(name);
+      if (this._effectiveMode === 'command' && !this._estopped && this._uiOwned.has(driver ?? name)) continue;
+      if (hand && this._jointStates[name] === radians) continue;
+      changed = true;
       this._jointStates[name] = radians;
       applyJointValue(m.joint, m.motion, m.axis, radians);
       this.panel?.setJointUi(name, radians);
     }
+    if (hand && !changed) return;
     this.onDemand?.requestRender();
     this.syncPose();
   }
@@ -1570,9 +1584,22 @@ export class PibRobotView extends HTMLElement {
     );
   }
 
+  /** Single-joint edits bypass the bulk state resolver. Only the driver emits a command. */
+  private moveFingerFollowers(joint: string, value: number): void {
+    const followers = fingerLinkage(this._model)?.byDriver.get(joint);
+    if (!followers) return;
+    for (const follower of followers) {
+      const radians = follower.angle(value);
+      this._jointStates[follower.name] = radians;
+      const m = this.motionByJoint.get(follower.name);
+      if (m) applyJointValue(m.joint, m.motion, m.axis, radians);
+    }
+  }
+
   private handleUiJointChange(joint: string, value: number): void {
     this._uiOwned.add(joint);
     this._jointStates[joint] = value;
+    this.moveFingerFollowers(joint, value);
     this.emitJointChange(joint, value, 'ui');
     if (this._selectedJoint === joint) this.syncJointHudFromPanel(joint);
     this.syncPose();
@@ -1796,7 +1823,8 @@ export class PibRobotView extends HTMLElement {
 
   private applyPoseToModel(pose: Record<string, number>): void {
     this._jointStates = { ...pose };
-    for (const [name, radians] of Object.entries(pose)) {
+    fingerLinkage(this._model)?.fill(this._jointStates);
+    for (const [name, radians] of Object.entries(this._jointStates)) {
       const m = this.motionByJoint.get(name);
       if (!m) continue;
       applyJointValue(m.joint, m.motion, m.axis, radians);
