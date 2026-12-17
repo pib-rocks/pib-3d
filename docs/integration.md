@@ -125,9 +125,15 @@ no effect until it is accepted or rejected.
 
 ## The model archive
 
-Every release also carries `robot-model-<tag>.zip` (about 15 MB) with `version.json`, `model.json`,
-`mapping.json` and `meshes/*.glb`, plus a `.sha256` next to it. That is what the robot installs
-with `pib-backend/tools/install_robot_model.py`; the backend then serves it under `/robot-model/`.
+The backend installs the matching release asset for the hardware variant.
+
+- `robot-model-<tag>-pib5edu.zip` and `robot-model-<tag>-pib5advanced.zip` contain
+  `version.json`, `model.json` and the 45 optimized GLBs from the corresponding
+  [model directory](../models/). The backend uses the joint catalogue.
+- `robot-model-<tag>.zip` carries the 48-joint control model and `mapping.json`.
+
+Each archive has a matching `.sha256` file for the backend installer. Users do
+not need CAD files. See [Native bundles](../tools/README.md#native-bundles).
 
 ## Versioning
 

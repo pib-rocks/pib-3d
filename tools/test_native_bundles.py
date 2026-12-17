@@ -237,14 +237,9 @@ class BuildNativeBundlesTest(unittest.TestCase):
 
     # 1 -------------------------------------------------------------------
     def test_pinned_source_hashes_are_documented(self):
-        self.assertEqual(
-            build_native_bundles.ADVANCED_ARCHIVE_SHA256,
-            "462af53b9b4375fe28693c8bc6b0e70a60d35e19944125280385f0e4ac72e800",
-        )
-        self.assertEqual(
-            build_native_bundles.EDU_ARCHIVE_SHA256,
-            "65f59d1140276ebe6568faef8a75a53f668a5e2d11f13cdc751272196c2e553a",
-        )
+        for spec in build_native_bundles.VARIANTS:
+            manifest = TOOLS.parent / "models" / spec.name / "manifest.json"
+            self.assertEqual(json.loads(manifest.read_bytes())["sourceSha256"], spec.archive_sha256)
         specs = {spec.name: spec for spec in build_native_bundles.VARIANTS}
         self.assertEqual(specs["pib5advanced"].package_name, "pib_5s")
         self.assertEqual(specs["pib5advanced"].archive_rel(), "pib_5s/urdf/pib_5s.urdf")
@@ -617,7 +612,7 @@ class ReleaseNotesTest(unittest.TestCase):
     def setUp(self):
         self.notes = release_notes.render("v0.2.0")
 
-    def test_notes_without_exports_only_list_the_viewer_and_legacy_model(self):
+    def test_historical_legacy_notes_only_list_the_viewer_and_legacy_model(self):
         legacy = run_tool(NOTES, "--tag", "v0.2.0", "--legacy-only")
         self.assertEqual(legacy.returncode, 0, legacy.stderr)
         version = json.loads(release_notes.VIEW_PACKAGE.read_text(encoding="utf-8"))["version"]
@@ -652,15 +647,12 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertIn("not hardware-accepted", self.notes)
 
     # 4 -------------------------------------------------------------------
-    def test_lists_both_source_hashes(self):
-        self.assertIn("pib_advanced_URDF_2026-12-16_1813_Zero_GLB.zip", self.notes)
-        self.assertIn(
-            "462af53b9b4375fe28693c8bc6b0e70a60d35e19944125280385f0e4ac72e800", self.notes
-        )
-        self.assertIn("pib_edu_URDF_2026-12-16_1803_Zero_GLB.zip", self.notes)
-        self.assertIn(
-            "65f59d1140276ebe6568faef8a75a53f668a5e2d11f13cdc751272196c2e553a", self.notes
-        )
+    def test_release_instructions_use_the_checkout(self):
+        for spec in build_native_bundles.VARIANTS:
+            self.assertIn(f"models/{spec.name}/", self.notes)
+            self.assertNotIn(spec.archive_name, self.notes)
+        self.assertNotIn("build_native_bundles.py", self.notes)
+        self.assertIn("v0.2.0/tools/README.md#native-bundles", self.notes)
 
     # 5 -------------------------------------------------------------------
     def test_cli_writes_the_file_and_stdout_mode_is_the_same_markdown(self):

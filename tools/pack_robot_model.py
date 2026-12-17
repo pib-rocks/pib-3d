@@ -99,12 +99,26 @@ def main() -> int:
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
-        zf.writestr("version.json", json.dumps(version, indent=2) + "\n")
-        zf.write(model, "model.json")
-        if not args.no_mapping:
+        metadata = json.dumps(version, indent=2) + "\n"
+        if args.no_mapping:
+            # Keep native SHA-256 pins stable across checkouts and release retries.
+            # ZipInfo defaults to the ZIP epoch rather than the file's checkout time.
+            def add(name, data):
+                entry = zipfile.ZipInfo(name)
+                entry.create_system = 3
+                entry.external_attr = 0o100644 << 16
+                zf.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=6)
+
+            add("version.json", metadata)
+            add("model.json", model.read_bytes())
+            for glb in glbs:
+                add(f"meshes/{glb.name}", glb.read_bytes())
+        else:
+            zf.writestr("version.json", metadata)
+            zf.write(model, "model.json")
             zf.write(mapping, "mapping.json")
-        for glb in glbs:
-            zf.write(glb, f"meshes/{glb.name}")
+            for glb in glbs:
+                zf.write(glb, f"meshes/{glb.name}")
 
     size = out.stat().st_size
     report = {"archive": str(out), "bytes": size, "sha256": sha256(out),

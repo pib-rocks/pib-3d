@@ -7,8 +7,8 @@ build: ``.github/workflows/release.yml`` renders this file and passes it to
 ``gh release create/edit --notes-file``.
 
 Every tag carries the legacy control-model archive ``robot-model-<tag>.zip``
-(48 joints, ``mapping.json`` included). A release that was built with the two
-native CAD exports additionally carries one archive per variant:
+(48 joints, ``mapping.json`` included). The release also packages both
+optimized models from Git:
 
     robot-model-<tag>-pib5advanced.zip   native model, 45 links / 44 joints
     robot-model-<tag>-pib5edu.zip        the same tree, package://pib/
@@ -55,7 +55,7 @@ def render(tag, *, native=True):
         for spec in VARIANTS:
             lines.append(
                 f"| `{asset(tag, spec.name)}` | native model for `{spec.name}`, "
-                f"source meshes under `package://{spec.package_name}/meshes/` |"
+                f"packaged from `models/{spec.name}/` |"
             )
     lines += ["", "Each model ZIP has a `.sha256` file for installation.", ""]
     if not native:
@@ -69,8 +69,8 @@ def render(tag, *, native=True):
         "couplings. Each link has one compressed GLB. The native bundles use joint names "
         "`dof_<stable key>` and the couplings in `model.json` without a separate `mapping.json`.",
         "",
-        "Both variants use the new head in the zero pose. The build preserves CAD normals, "
-        "lens transparency and logo details, lights the three button caps and removes hidden "
+        "Both variants use the new head in the zero pose. The optimized models preserve CAD normals, "
+        "lens transparency and logo details. The three button caps glow. We removed hidden "
         "surfaces per link for exterior viewing. The viewer reuses the supplied hardware "
         "and supports the existing eyes GIF via `eyes-url`.",
         "",
@@ -84,25 +84,9 @@ def render(tag, *, native=True):
         "backend installer clears user-recorded poses when it installs a new model with "
         "database updates enabled.",
         "",
-        "## Source CAD exports",
-        "",
-        "| Export | SHA-256 |",
-        "| --- | --- |",
-    ]
-    for spec in VARIANTS:
-        lines.append(f"| `{spec.archive_name}` | `{spec.archive_sha256}` |")
-    advanced, edu = VARIANTS
-    lines += [
-        "",
-        "To rebuild from the two verified archives, run these commands from the repository root.",
-        "",
-        "```bash",
-        "python3 -m pip install -r tools/requirements-glb.txt",
-        "npm ci --prefix tools",
-        f"python3 tools/build_native_bundles.py --version {tag} \\",
-        f"    --advanced {advanced.archive_name} \\",
-        f"    --edu {edu.archive_name}",
-        "```",
+        "The release packages both optimized models directly from Git. No Onshape account "
+        "or source archive is required. See the [model maintenance guide]"
+        f"(https://github.com/pib-rocks/pib-3d/blob/{tag}/tools/README.md#native-bundles).",
         "",
     ]
     return "\n".join(lines)
@@ -112,7 +96,7 @@ def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--tag", required=True, help="release tag, e.g. v0.15.0")
     parser.add_argument("--legacy-only", action="store_true",
-                        help="omit native bundles when the build lacked the CAD exports")
+                        help="describe a historical release without native bundles")
     parser.add_argument("--out", help="write the markdown here instead of stdout")
     return parser.parse_args(argv)
 

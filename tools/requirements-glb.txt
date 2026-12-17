@@ -1,4 +1,4 @@
-# Release and CI builds for the native GLB variants (Python 3.12).
+# CAD refresh and CI tests for the native GLB variants (Python 3.12).
 numpy==2.3.5
 trimesh==5.2.5
 Pillow==13.0.0

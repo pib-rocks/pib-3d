@@ -365,8 +365,14 @@ def build(urdf, out, mesh_prefix, package_root, optimize=True, finish=False, ext
     # a stamp so a rebuilt mesh set is not served from the browser cache
     stamp = hashlib.sha1()
     for f in sorted(os.listdir(mesh_out)):
-        st = os.stat(os.path.join(mesh_out, f))
-        stamp.update(f"{f}:{st.st_size}:{int(st.st_mtime)}".encode())
+        mesh_path = os.path.join(mesh_out, f)
+        if finish:
+            # Native models live in Git. Identical exports must keep the same cache key.
+            with open(mesh_path, "rb") as stream:
+                stamp.update(f.encode() + b"\0" + hashlib.file_digest(stream, "sha256").digest())
+        else:
+            st = os.stat(mesh_path)
+            stamp.update(f"{f}:{st.st_size}:{int(st.st_mtime)}".encode())
     mimics = sum(1 for joint in joints if "mimic" in joint)
     model = {
         "name": robot.get("name"),

@@ -7,6 +7,7 @@
 | `urdf/pib.urdf` | Onshape. Replace it with a new export, never edit it. |
 | `urdf/pib.control.urdf` | `tools/urdf_reduce.py`. Never edit by hand. |
 | `urdf/pib_*.generated.urdf`, `joints/*.catalogue.json` | `tools/native_model.py` from the two native Onshape exports |
+| `models/pib5*/` | `python3 tools/native_assets.py refresh` from the verified Onshape export |
 | `reduce_summary.json` | the reducer (maps links to the CAD parts inside them) |
 | `web/model.json` | `tools/build_web_assets.py` |
 | `web/meshes/` | `tools/build_web_assets.py`, not in git |
@@ -23,8 +24,9 @@
 
 ## A new native pib 5 export
 
-Follow [Native bundles](tools/README.md#native-bundles) to verify and bake both
-variants. Keep the 48-joint demo inputs and the CAD ZIPs separate.
+Follow [Native bundles](tools/README.md#native-bundles) to refresh the affected
+variant. Commit the optimized files, generated URDF and catalogue together.
+Keep the original ZIPs outside Git. Routine releases use the checked-in files.
 
 ## A new control model export
 
