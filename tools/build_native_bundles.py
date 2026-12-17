@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Build the native robot model bundles, one archive per variant.
+"""Build native model bundles from CAD for local inspection.
+
+Routine releases use native_assets.py pack with the checked-in models.
 
 The two CAD exports have different meshes and package names. Both use a
 45-link, 44-joint tree and the same pipeline:
@@ -238,7 +240,7 @@ def baked_stats(work):
 
 
 def source_archive(spec, info):
-    """CI downloads under temporary names. Only attribute verified bytes to a pin."""
+    """Only attribute verified bytes to a pin, even if a ZIP was renamed."""
     if info["verified"]:
         return spec.archive_name
     return Path(info["path"]).name if info["kind"] == "zip" else None
@@ -292,7 +294,8 @@ def dry_run_variant(spec, source, tmp_root, allow_unverified, out_dir, version, 
     return entry
 
 
-def build_variant(spec, source, tmp_root, allow_unverified, out_dir, version, optimize):
+def bake_variant(spec, source, tmp_root, allow_unverified, optimize):
+    """Generate the URDF, catalogue and web assets without stamping a release."""
     work = tmp_root / spec.name
     work.mkdir(parents=True, exist_ok=True)
     package_root, urdf, info = prepare_source(spec, source, work, allow_unverified)
@@ -300,7 +303,6 @@ def build_variant(spec, source, tmp_root, allow_unverified, out_dir, version, op
     model_urdf = work / "model.urdf"
     catalogue = work / "catalogue.json"
     web = work / "web"
-    archive = archive_path(out_dir, version, spec)
 
     run(
         [
@@ -327,7 +329,11 @@ def build_variant(spec, source, tmp_root, allow_unverified, out_dir, version, op
     if not optimize:
         web_cmd.append("--no-optimize")
     run(web_cmd, f"{spec.name}: web assets")
+    return work, info, package_root, urdf
 
+
+def pack_variant(spec, web, out_dir, version):
+    archive = archive_path(out_dir, version, spec)
     run(
         [
             sys.executable, PACK_ROBOT_MODEL,
@@ -343,6 +349,12 @@ def build_variant(spec, source, tmp_root, allow_unverified, out_dir, version, op
     digest, sidecar = write_sha256(archive)
     print(f"{spec.name}: wrote {archive} ({archive.stat().st_size} bytes) + {sidecar.name}",
           file=sys.stderr)
+    return archive, digest, sidecar
+
+
+def build_variant(spec, source, tmp_root, allow_unverified, out_dir, version, optimize):
+    work, info, package_root, urdf = bake_variant(spec, source, tmp_root, allow_unverified, optimize)
+    archive, digest, sidecar = pack_variant(spec, work / "web", out_dir, version)
 
     entry = {
         "variant": spec.name,

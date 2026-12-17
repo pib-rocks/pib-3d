@@ -13,7 +13,7 @@ python3 tools/visibility_bake.py   # ray-casts the model -> docs/visibility.json
 python3 tools/hide_part.py <name>  # edit visual_overrides.json (hide / keep a part)
 python3 tools/urdf_tree.py         # draws docs/pib.control.tree.png
 python3 tools/native_model.py --help  # native export -> generated URDF + joint catalogue
-python3 tools/build_native_bundles.py --help  # both native exports -> dist/robot-model-*.zip
+python3 tools/native_assets.py --help  # pack the two checked-in models or refresh from CAD
 python3 tools/release_notes.py --tag v0.15.0  # preview the release notes
 python3 tools/serve_web.py 8099    # static viewer
 ```
@@ -40,10 +40,10 @@ against this naming. The reducer prints anything it cannot classify.
 
 ## Native model exports
 
-These are the two 44-joint variants for Cerebra. Their GLBs live in the Onshape
-ZIPs, outside the checkout. The repository's `meshes/` directory and the
-48-joint control model used by the demo have a separate build. For a normal
-release go straight to [Native bundles](#native-bundles).
+The two optimized 44-joint models for Cerebra live in `models/`. The demo uses
+the separate 48-joint control model and `meshes/`. For a normal release go
+straight to [Native bundles](#native-bundles). The following low-level commands
+are useful for inspecting a CAD export.
 
 `native_model.py` takes the native CAD export as delivered — 45 links, 44
 revolute joints named `dof_<stable key>`, no `<mimic>`, no collision geometry —
@@ -72,51 +72,42 @@ python3 tools/native_model.py --urdf <export>/urdf/pib.urdf \
     --package <export> --package-name pib --variant pib5edu --check
 ```
 
-Run the commands above to refresh the two generated URDFs and their matching
-catalogues when adopting new exports. Review changes in mass, frames and limits.
-Both variants have the same 26 driven keys and follower ratios. Local frame
-coordinates can differ. The `--check` option resolves each mesh without
-writing files. Run `python3 tools/test_native_model.py` for the contract tests.
-
 ## Native bundles
 
-Use Python 3.12 and Node 20 or newer. The archive names are labels. The
-SHA-256 digests in `build_native_bundles.py` identify the source bytes even
-when a re-export has the same file name.
+**For a release**, push the version tag as usual. The workflow packages both
+models from Git. It checks the source pins, generated files and mesh checksums
+before publishing. No CAD download, URL, secret or native optimization is needed.
 
-| Variant | Onshape ZIP | SHA-256 |
-| --- | --- | --- |
-| pib5advanced | `pib_advanced_URDF_2026-12-16_1813_Zero_GLB.zip` | `462af53b9b4375fe28693c8bc6b0e70a60d35e19944125280385f0e4ac72e800` |
-| pib5edu | `pib_edu_URDF_2026-12-16_1803_Zero_GLB.zip` | `65f59d1140276ebe6568faef8a75a53f668a5e2d11f13cdc751272196c2e553a` |
-
-Run from the repository root with the two source ZIPs in `~/Downloads`.
-The first builder command verifies both ZIPs, URDFs and all mesh paths.
-The second command bakes the models and creates the installation archives.
+To test just this step locally from a clean checkout, use Python 3.12.
 
 ```bash
-python3 -m pip install -r tools/requirements-glb.txt
-npm ci --prefix tools
-advanced="$HOME/Downloads/pib_advanced_URDF_2026-12-16_1813_Zero_GLB.zip"
-edu="$HOME/Downloads/pib_edu_URDF_2026-12-16_1803_Zero_GLB.zip"
-version=v$(node -p "require('./packages/robot-view/package.json').version")
-python3 tools/build_native_bundles.py --version "$version" --advanced "$advanced" --edu "$edu" --dry-run
-python3 tools/build_native_bundles.py --version "$version" --advanced "$advanced" --edu "$edu" --out-dir dist
-(cd dist && sha256sum --check "robot-model-$version-pib5advanced.zip.sha256" "robot-model-$version-pib5edu.zip.sha256")
+python3 tools/native_assets.py pack --version v-local
+(cd dist && sha256sum --check robot-model-v-local-*.zip.sha256)
 ```
 
-The builder runs `native_model.py`, `build_web_assets.py` and
-`pack_robot_model.py --variant <name> --no-mapping` in a temporary directory.
-Its JSON summary goes to stdout and its progress and warnings go to stderr.
+Each variant produces `robot-model-<version>-<variant>.zip` and a SHA-256 file.
+The archive contains `version.json`, `model.json` and 45 compressed GLBs.
+There are 44 joints, 26 driven and 18 followers including 16 mimic couplings.
+Only the legacy control model needs `mapping.json`.
 
-| Variant | Source package | Distinct input GLBs | Output |
-| --- | --- | ---: | --- |
-| `pib5advanced` | `pib_5s` | 122 | `robot-model-<version>-pib5advanced.zip` |
-| `pib5edu` | `pib` | 131 | `robot-model-<version>-pib5edu.zip` |
+### Refresh after a CAD change
 
-Each native ZIP contains `version.json`, `model.json` and 45 compressed link
-GLBs. The tree has 44 joints, 26 driven and 18 followers including 16 mimic
-couplings. The backend uses the joint catalogue. Only the legacy ZIP needs
-`mapping.json`.
+Keep the original ZIPs outside Git. Review the export, then update its name
+and SHA-256 in `tools/build_native_bundles.py`. Use Python 3.12 and Node 20+.
+Install the dependencies once with `python3 -m pip install -r tools/requirements-glb.txt`
+and `npm ci --prefix tools`. Run one command for the changed variant or supply
+both flags together.
+
+```bash
+python3 tools/native_assets.py refresh --edu ~/Downloads/pib_edu_URDF_2026-12-16_1803_Zero_GLB.zip
+```
+
+For Advanced use `--advanced <path-to-zip>`. The command verifies the ZIP and
+updates the generated URDF, joint catalogue and corresponding `models/` directory.
+Review the changes, run `python3 -S tools/test_native_assets.py` and commit the
+generated files with the pin change. A new release tag delivers the update.
+Use `tools/build_native_bundles.py --help` for local experiments with unverified
+exports or unoptimized meshes.
 
 ### Appearance and performance
 
@@ -141,26 +132,10 @@ When all end in `.glb`, it enables `--pib-finish` and, on optimized builds,
   in the viewer if the CAD part names, palette or local positions change.
   `python3 tools/test_pib_finish.py` exercises the bake with synthetic inputs.
 
-### Re-exports and releases
+### Installation
 
-Use `--allow-unverified --dry-run` to inspect a deliberate local re-export,
-then omit `--dry-run` for a test bake. Use `--edu-only --edu <archive>` in
-place of the pair for an EDU check. An extracted package directory has no
-archive digest. Release builds use both ZIPs with verification enabled.
-
-When accepting replacement exports, update the names and hashes in
-`build_native_bundles.py`, the tests, this table and the generated fixtures.
-Update the two CAD download locations at the same time. Keep the source ZIPs
-outside Git. A new source digest and a built model ZIP digest serve different
-purposes. Use the latter from each release sidecar in the backend.
-
-The release workflow takes both `PIB_ADVANCED_EXPORT_URL` and
-`PIB_EDU_EXPORT_URL` or the two manual URL inputs. It checks each downloaded
-ZIP against the corresponding source digest before baking. If either URL is
-missing, the run builds only the viewer and the legacy model and emits a
-warning. An unexpected digest stops the release. Preview the notes locally with
-`python3 tools/release_notes.py --tag "$version"` or add `--legacy-only`
-for a build without native bundles.
+Use the release ZIP checksums for the backend. The source checksums in
+`models/*/manifest.json` identify the CAD inputs and serve a different purpose.
 
 For a matching deployment, point Cerebra at the versioned viewer tarball and
 the backend at the published model tag and checksums. Test installation into

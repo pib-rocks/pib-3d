@@ -11,6 +11,7 @@ on every push, no local setup needed.
 | `urdf/pib.urdf` | the raw Onshape export (351 links, 350 joints) — provenance, never edited by hand |
 | `urdf/pib.control.urdf` | the reduced model we use (49 links, 48 joints, collision geometry, no kinematic loops) — generated, see `tools/` |
 | `meshes/` | the 130 CAD parts as glTF binaries, referenced by both URDFs |
+| `models/` | ready-to-package pib 5 Edu and Advanced models for Cerebra |
 | `launch/` | ROS 2 launch file for the control model; the original ROS 1 file is kept as `pib.launch` |
 | `web/` | three.js viewer: orbit, joint sliders, click a part to select its joint |
 | `tools/` | the reducer, the verifier, the visibility bake, the web asset builder, the static server |
@@ -18,9 +19,10 @@ on every push, no local setup needed.
 
 ## Native models for pib 5
 
-The [native bundle build](tools/README.md#native-bundles) turns the Advanced
-and EDU Onshape URDF + GLB exports into separate 44-joint archives for Cerebra.
-Both use the same viewer. The quickstart below builds the 48-joint demo.
+Each release packages the optimized files in `models/pib5edu/` and
+`models/pib5advanced/` directly from Git. Both use the same viewer.
+Only a [model update](tools/README.md#native-bundles) needs an Onshape export.
+The quickstart below builds the separate 48-joint demo.
 
 ## Quickstart
 
