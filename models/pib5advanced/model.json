@@ -1,0 +1,1821 @@
+{
+ "name": "pib_5s",
+ "build": "b0f812a1299c",
+ "links": [
+  {
+   "name": "a71s_inner_part_s",
+   "mesh": "meshes/a71s_inner_part_s.glb",
+   "parts": [
+    "a71s_inner_part_s"
+   ]
+  },
+  {
+   "name": "a81_motor_shaft",
+   "mesh": "meshes/a81_motor_shaft.glb",
+   "cadHardware": [
+    "camera",
+    "display",
+    "mic"
+   ],
+   "parts": [
+    "a01_face",
+    "a02_face_neck_clamp",
+    "a03_face_plate",
+    "a04_l_head_side_left",
+    "a04_r_head_side_right",
+    "a05_mic_array_mounting_insert",
+    "a06_mic_array_knob",
+    "a81_motor_shaft",
+    "a82_neck_axis",
+    "a83_motor_adapter_neck"
+   ]
+  },
+  {
+   "name": "c09s_central_rotator_connector_s",
+   "mesh": "meshes/c09s_central_rotator_connector_s.glb",
+   "parts": [
+    "c09s_central_rotator_connector_s"
+   ]
+  },
+  {
+   "name": "c09s_central_rotator_connector_s_1",
+   "mesh": "meshes/c09s_central_rotator_connector_s_1.glb",
+   "parts": [
+    "c09s_central_rotator_connector_s_1"
+   ]
+  },
+  {
+   "name": "c10s_upper_central_rotator_connector_s",
+   "mesh": "meshes/c10s_upper_central_rotator_connector_s.glb",
+   "parts": [
+    "c10s_upper_central_rotator_connector_s"
+   ]
+  },
+  {
+   "name": "c10s_upper_central_rotator_connector_s_1",
+   "mesh": "meshes/c10s_upper_central_rotator_connector_s_1.glb",
+   "parts": [
+    "c10s_upper_central_rotator_connector_s_1"
+   ]
+  },
+  {
+   "name": "c36s_elbow_lower_shell_s",
+   "mesh": "meshes/c36s_elbow_lower_shell_s.glb",
+   "parts": [
+    "c36s_elbow_lower_shell_s"
+   ]
+  },
+  {
+   "name": "c36s_elbow_lower_shell_s_1",
+   "mesh": "meshes/c36s_elbow_lower_shell_s_1.glb",
+   "parts": [
+    "c36s_elbow_lower_shell_s_1"
+   ]
+  },
+  {
+   "name": "c64s_motor_axis_cap_inner_shoulder_s",
+   "mesh": "meshes/c64s_motor_axis_cap_inner_shoulder_s.glb",
+   "parts": [
+    "c64s_motor_axis_cap_inner_shoulder_s"
+   ]
+  },
+  {
+   "name": "c64s_motor_axis_cap_inner_shoulder_s_1",
+   "mesh": "meshes/c64s_motor_axis_cap_inner_shoulder_s_1.glb",
+   "parts": [
+    "c64s_motor_axis_cap_inner_shoulder_s_1"
+   ]
+  },
+  {
+   "name": "c69s_inner_part_outer_shoulder_s",
+   "mesh": "meshes/c69s_inner_part_outer_shoulder_s.glb",
+   "parts": [
+    "c69s_inner_part_outer_shoulder_s"
+   ]
+  },
+  {
+   "name": "c69s_inner_part_outer_shoulder_s_1",
+   "mesh": "meshes/c69s_inner_part_outer_shoulder_s_1.glb",
+   "parts": [
+    "c69s_inner_part_outer_shoulder_s_1"
+   ]
+  },
+  {
+   "name": "d01_l_palm_left",
+   "mesh": "meshes/d01_l_palm_left.glb",
+   "parts": [
+    "c30_forearm_bar__1__loop_closure_1",
+    "cylindrical_1_loop_closure_1",
+    "d01_l_palm_left",
+    "d11_l_bearing_enclosure_left",
+    "d30_l_cover_hand_left",
+    "d50_finger_palm_connection_4",
+    "d50_finger_palm_connection_5",
+    "d50_finger_palm_connection_6",
+    "d50_finger_palm_connection_7",
+    "d51_coupling_bar_proximal_4",
+    "d51_coupling_bar_proximal_5",
+    "d51_coupling_bar_proximal_6",
+    "d51_coupling_bar_proximal_7",
+    "d54_finger_distal__1__loop_closure_5",
+    "d59_palm_connection_skin_4",
+    "d59_palm_connection_skin_5",
+    "d59_palm_connection_skin_6",
+    "d59_palm_connection_skin_7",
+    "d65_l_palm_skin_left",
+    "j5_3",
+    "j5_4",
+    "j5_5",
+    "j5_loop_closure_1"
+   ]
+  },
+  {
+   "name": "d01_r_palm_right",
+   "mesh": "meshes/d01_r_palm_right.glb",
+   "parts": [
+    "c30_forearm_bar__1__loop_closure",
+    "cylindrical_1_loop_closure",
+    "d01_r_palm_right",
+    "d11_r_bearing_enclosure_right",
+    "d30_r_cover_hand_right",
+    "d50_finger_palm_connection",
+    "d50_finger_palm_connection_1",
+    "d50_finger_palm_connection_2",
+    "d50_finger_palm_connection_3",
+    "d51_coupling_bar_proximal",
+    "d51_coupling_bar_proximal_1",
+    "d51_coupling_bar_proximal_2",
+    "d51_coupling_bar_proximal_3",
+    "d54_finger_distal__1__loop_closure_6",
+    "d59_palm_connection_skin",
+    "d59_palm_connection_skin_1",
+    "d59_palm_connection_skin_2",
+    "d59_palm_connection_skin_3",
+    "d65_r_palm_skin_right",
+    "j5",
+    "j5_1",
+    "j5_2",
+    "j5_loop_closure"
+   ]
+  },
+  {
+   "name": "d13_l_thumb_rotator_left",
+   "mesh": "meshes/d13_l_thumb_rotator_left.glb",
+   "parts": [
+    "cylindrical_1_1",
+    "d13_l_thumb_rotator_left",
+    "d56_coupling_bar_thumb_1"
+   ]
+  },
+  {
+   "name": "d13_r_thumb_rotator_right",
+   "mesh": "meshes/d13_r_thumb_rotator_right.glb",
+   "parts": [
+    "cylindrical_1",
+    "d13_r_thumb_rotator_right",
+    "d56_coupling_bar_thumb"
+   ]
+  },
+  {
+   "name": "d52_finger_proximal",
+   "mesh": "meshes/d52_finger_proximal.glb",
+   "parts": [
+    "d52_finger_proximal",
+    "d53_coupling_bar_distal",
+    "d58_thumb_tip__1__loop_closure_8",
+    "d60_proximal_skin",
+    "j7_loop_closure"
+   ]
+  },
+  {
+   "name": "d52_finger_proximal_1",
+   "mesh": "meshes/d52_finger_proximal_1.glb",
+   "parts": [
+    "d52_finger_proximal_1",
+    "d53_coupling_bar_distal_1",
+    "d54_finger_distal__1__loop_closure_3",
+    "d58_thumb_tip__1__loop_closure_6",
+    "d60_proximal_skin_1",
+    "j7_loop_closure_1"
+   ]
+  },
+  {
+   "name": "d52_finger_proximal_2",
+   "mesh": "meshes/d52_finger_proximal_2.glb",
+   "parts": [
+    "d52_finger_proximal_2",
+    "d53_coupling_bar_distal_2",
+    "d54_finger_distal__1__loop_closure",
+    "d58_thumb_tip__1__loop_closure",
+    "d60_proximal_skin_2",
+    "j7_loop_closure_3"
+   ]
+  },
+  {
+   "name": "d52_finger_proximal_3",
+   "mesh": "meshes/d52_finger_proximal_3.glb",
+   "parts": [
+    "d52_finger_proximal_3",
+    "d53_coupling_bar_distal_3",
+    "d54_finger_distal__1__loop_closure_1",
+    "d58_thumb_tip__1__loop_closure_1",
+    "d60_proximal_skin_3",
+    "j7_loop_closure_2"
+   ]
+  },
+  {
+   "name": "d52_finger_proximal_4",
+   "mesh": "meshes/d52_finger_proximal_4.glb",
+   "parts": [
+    "d52_finger_proximal_4",
+    "d53_coupling_bar_distal_4",
+    "d54_finger_distal__1__loop_closure_2",
+    "d58_thumb_tip__1__loop_closure_9",
+    "d60_proximal_skin_4",
+    "j7_loop_closure_4"
+   ]
+  },
+  {
+   "name": "d52_finger_proximal_5",
+   "mesh": "meshes/d52_finger_proximal_5.glb",
+   "parts": [
+    "d52_finger_proximal_5",
+    "d53_coupling_bar_distal_5",
+    "d60_proximal_skin_5",
+    "j7"
+   ]
+  },
+  {
+   "name": "d52_finger_proximal_6",
+   "mesh": "meshes/d52_finger_proximal_6.glb",
+   "parts": [
+    "d52_finger_proximal_6",
+    "d53_coupling_bar_distal_6",
+    "d54_finger_distal__1__loop_closure_7",
+    "d58_thumb_tip__1__loop_closure_2",
+    "d60_proximal_skin_6",
+    "j7_loop_closure_6"
+   ]
+  },
+  {
+   "name": "d52_finger_proximal_7",
+   "mesh": "meshes/d52_finger_proximal_7.glb",
+   "parts": [
+    "d52_finger_proximal_7",
+    "d53_coupling_bar_distal_7",
+    "d54_finger_distal__1__loop_closure_4",
+    "d58_thumb_tip__1__loop_closure_4",
+    "d60_proximal_skin_7",
+    "j7_loop_closure_5"
+   ]
+  },
+  {
+   "name": "d54_finger_distal",
+   "mesh": "meshes/d54_finger_distal.glb",
+   "parts": [
+    "d54_finger_distal",
+    "d61_distal_skin"
+   ]
+  },
+  {
+   "name": "d54_finger_distal_1",
+   "mesh": "meshes/d54_finger_distal_1.glb",
+   "parts": [
+    "d54_finger_distal_1",
+    "d61_distal_skin_1"
+   ]
+  },
+  {
+   "name": "d54_finger_distal_2",
+   "mesh": "meshes/d54_finger_distal_2.glb",
+   "parts": [
+    "d54_finger_distal_2",
+    "d61_distal_skin_2"
+   ]
+  },
+  {
+   "name": "d54_finger_distal_3",
+   "mesh": "meshes/d54_finger_distal_3.glb",
+   "parts": [
+    "d54_finger_distal_3",
+    "d61_distal_skin_3"
+   ]
+  },
+  {
+   "name": "d54_finger_distal_4",
+   "mesh": "meshes/d54_finger_distal_4.glb",
+   "parts": [
+    "d54_finger_distal_4",
+    "d61_distal_skin_4"
+   ]
+  },
+  {
+   "name": "d54_finger_distal_5",
+   "mesh": "meshes/d54_finger_distal_5.glb",
+   "parts": [
+    "d54_finger_distal_5",
+    "d58_thumb_tip__1__loop_closure_3",
+    "d61_distal_skin_5"
+   ]
+  },
+  {
+   "name": "d54_finger_distal_6",
+   "mesh": "meshes/d54_finger_distal_6.glb",
+   "parts": [
+    "d54_finger_distal_6",
+    "d61_distal_skin_6"
+   ]
+  },
+  {
+   "name": "d54_finger_distal_7",
+   "mesh": "meshes/d54_finger_distal_7.glb",
+   "parts": [
+    "d54_finger_distal_7",
+    "d61_distal_skin_7"
+   ]
+  },
+  {
+   "name": "d55_finger_tip",
+   "mesh": "meshes/d55_finger_tip.glb",
+   "parts": [
+    "d55_finger_tip",
+    "d62_tip_skin"
+   ]
+  },
+  {
+   "name": "d55_finger_tip_1",
+   "mesh": "meshes/d55_finger_tip_1.glb",
+   "parts": [
+    "d55_finger_tip_1",
+    "d62_tip_skin_1"
+   ]
+  },
+  {
+   "name": "d55_finger_tip_2",
+   "mesh": "meshes/d55_finger_tip_2.glb",
+   "parts": [
+    "d55_finger_tip_2",
+    "d62_tip_skin_2"
+   ]
+  },
+  {
+   "name": "d55_finger_tip_3",
+   "mesh": "meshes/d55_finger_tip_3.glb",
+   "parts": [
+    "d55_finger_tip_3",
+    "d62_tip_skin_3"
+   ]
+  },
+  {
+   "name": "d55_finger_tip_4",
+   "mesh": "meshes/d55_finger_tip_4.glb",
+   "parts": [
+    "d55_finger_tip_4",
+    "d62_tip_skin_4"
+   ]
+  },
+  {
+   "name": "d55_finger_tip_5",
+   "mesh": "meshes/d55_finger_tip_5.glb",
+   "parts": [
+    "d55_finger_tip_5",
+    "d62_tip_skin_5"
+   ]
+  },
+  {
+   "name": "d55_finger_tip_6",
+   "mesh": "meshes/d55_finger_tip_6.glb",
+   "parts": [
+    "d55_finger_tip_6",
+    "d62_tip_skin_6"
+   ]
+  },
+  {
+   "name": "d55_finger_tip_7",
+   "mesh": "meshes/d55_finger_tip_7.glb",
+   "parts": [
+    "d55_finger_tip_7",
+    "d62_tip_skin_7"
+   ]
+  },
+  {
+   "name": "d57_thumb_proximal",
+   "mesh": "meshes/d57_thumb_proximal.glb",
+   "parts": [
+    "d57_thumb_proximal",
+    "d58_thumb_tip__1__loop_closure_5",
+    "d63_thumb_proximal_skin"
+   ]
+  },
+  {
+   "name": "d57_thumb_proximal_1",
+   "mesh": "meshes/d57_thumb_proximal_1.glb",
+   "parts": [
+    "d57_thumb_proximal_1",
+    "d58_thumb_tip__1__loop_closure_7",
+    "d63_thumb_proximal_skin_1"
+   ]
+  },
+  {
+   "name": "d58_thumb_tip",
+   "mesh": "meshes/d58_thumb_tip.glb",
+   "parts": [
+    "d58_thumb_tip",
+    "d64_thumb_tip_skin"
+   ]
+  },
+  {
+   "name": "d58_thumb_tip_1",
+   "mesh": "meshes/d58_thumb_tip_1.glb",
+   "parts": [
+    "d58_thumb_tip_1",
+    "d64_thumb_tip_skin_1"
+   ]
+  },
+  {
+   "name": "root",
+   "mesh": "meshes/root.glb",
+   "cadHardware": [
+    "buttons"
+   ],
+   "parts": [
+    "a75_l_neck_left",
+    "a75_r_neck_right",
+    "a76_neck_middle",
+    "b",
+    "b25_wire_connector",
+    "b25_wire_connector_1",
+    "b25_wire_connector_10",
+    "b25_wire_connector_11",
+    "b25_wire_connector_2",
+    "b25_wire_connector_3",
+    "b25_wire_connector_4",
+    "b25_wire_connector_5",
+    "b25_wire_connector_6",
+    "b25_wire_connector_7",
+    "b25_wire_connector_8",
+    "b25_wire_connector_9",
+    "b27_wire_connector_mount",
+    "b27_wire_connector_mount_1",
+    "b27_wire_connector_mount_10",
+    "b27_wire_connector_mount_11",
+    "b27_wire_connector_mount_2",
+    "b27_wire_connector_mount_3",
+    "b27_wire_connector_mount_4",
+    "b27_wire_connector_mount_5",
+    "b27_wire_connector_mount_6",
+    "b27_wire_connector_mount_7",
+    "b27_wire_connector_mount_8",
+    "b27_wire_connector_mount_9",
+    "b41_l_clavicle_left",
+    "b41_r_clavicle_right",
+    "b42_l_ribcage_left",
+    "b42_r_ribcage_right",
+    "b43_l_ribcage_lower_left",
+    "b43_r_ribcage_lower_right",
+    "b47_power_holder",
+    "b48_hinge",
+    "b48_hinge_1",
+    "b48_hinge_2",
+    "b48_hinge_3",
+    "b55_logo_plate_5_educational__1_",
+    "b57_printed_washer_relay",
+    "b57_printed_washer_relay_1",
+    "b58_button_scaffold",
+    "b62_wire_connector_knob_thumb_opposition",
+    "b62_wire_connector_knob_thumb_opposition_1",
+    "b63_wire_connector_knob_thumb_stretch",
+    "b63_wire_connector_knob_thumb_stretch_1",
+    "b64_wire_connector_knob_finger_stretch_ccw",
+    "b64_wire_connector_knob_finger_stretch_ccw_1",
+    "b65_wire_connector_knob_finger_stretch_cw",
+    "b65_wire_connector_knob_finger_stretch_cw_1",
+    "b65_wire_connector_knob_finger_stretch_cw_2",
+    "b65_wire_connector_knob_finger_stretch_cw_3",
+    "b65_wire_connector_knob_finger_stretch_cw_4",
+    "b65_wire_connector_knob_finger_stretch_cw_5",
+    "b66_body_neck_position",
+    "b66_body_neck_position_1",
+    "b67_slicky__10_",
+    "b67_slicky__11_",
+    "b67_slicky__12_",
+    "b67_slicky__13_",
+    "b67_slicky__14_",
+    "b67_slicky__15_",
+    "b67_slicky__16_",
+    "b67_slicky__17_",
+    "b67_slicky__18_",
+    "b67_slicky__19_",
+    "b67_slicky__1_",
+    "b67_slicky__20_",
+    "b67_slicky__21_",
+    "b67_slicky__22_",
+    "b67_slicky__23_",
+    "b67_slicky__24_",
+    "b67_slicky__25_",
+    "b67_slicky__26_",
+    "b67_slicky__2_",
+    "b67_slicky__3_",
+    "b67_slicky__4_",
+    "b67_slicky__5_",
+    "b67_slicky__6_",
+    "b67_slicky__7_",
+    "b67_slicky__8_",
+    "b67_slicky__9_",
+    "c51_wire_protector_servo_array_scaffold",
+    "c51_wire_protector_servo_array_scaffold_1",
+    "c52_servo_tube_cover",
+    "c52_servo_tube_cover_1",
+    "c60_flange_inner_shoulder",
+    "c60_flange_inner_shoulder_1",
+    "c60l_servo_array_scaffold_left",
+    "c60r_servo_array_scaffold_right",
+    "c61_motor_bracket_inner_shoulder",
+    "c61_motor_bracket_inner_shoulder_1",
+    "c62_ringflange_inner_shoulder",
+    "c62_ringflange_inner_shoulder_1",
+    "dot",
+    "i_major",
+    "i_minor",
+    "p",
+    "root"
+   ]
+  }
+ ],
+ "joints": [
+  {
+   "name": "dof_elbow_left",
+   "type": "revolute",
+   "parent": "c10s_upper_central_rotator_connector_s",
+   "child": "c36s_elbow_lower_shell_s",
+   "origin": {
+    "xyz": [
+     -0.021,
+     -2.85362e-18,
+     -0.0825001
+    ],
+    "rpy": [
+     -5.51642e-16,
+     8.18593e-17,
+     -1.5708
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 2.35619
+   }
+  },
+  {
+   "name": "dof_elbow_right",
+   "type": "revolute",
+   "parent": "c10s_upper_central_rotator_connector_s_1",
+   "child": "c36s_elbow_lower_shell_s_1",
+   "origin": {
+    "xyz": [
+     -0.021,
+     3.60809e-16,
+     -0.0825001
+    ],
+    "rpy": [
+     -1.23416e-15,
+     7.17081e-16,
+     -1.5708
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 2.35619
+   }
+  },
+  {
+   "name": "dof_index_left_stretch",
+   "type": "revolute",
+   "parent": "d01_l_palm_left",
+   "child": "d52_finger_proximal_3",
+   "origin": {
+    "xyz": [
+     -0.0391538,
+     -0.00300027,
+     0.096355
+    ],
+    "rpy": [
+     1.33847e-15,
+     0.174533,
+     -3.14159
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   }
+  },
+  {
+   "name": "dof_index_left_stretch_dip",
+   "type": "revolute",
+   "parent": "d54_finger_distal_3",
+   "child": "d55_finger_tip_3",
+   "origin": {
+    "xyz": [
+     6.93889e-18,
+     0.0009,
+     0.031
+    ],
+    "rpy": [
+     1.76964e-15,
+     5.55112e-16,
+     2.19177e-15
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   },
+   "mimic": {
+    "joint": "dof_index_left_stretch",
+    "multiplier": 0.4444444444444444,
+    "offset": 0.0
+   }
+  },
+  {
+   "name": "dof_index_left_stretch_pip",
+   "type": "revolute",
+   "parent": "d52_finger_proximal_3",
+   "child": "d54_finger_distal_3",
+   "origin": {
+    "xyz": [
+     0.0,
+     0.0009,
+     0.036
+    ],
+    "rpy": [
+     -7.06808e-15,
+     -8.39606e-15,
+     -1.93416e-15
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   },
+   "mimic": {
+    "joint": "dof_index_left_stretch",
+    "multiplier": 0.7222222222222222,
+    "offset": 0.0
+   }
+  },
+  {
+   "name": "dof_index_right_stretch",
+   "type": "revolute",
+   "parent": "d01_r_palm_right",
+   "child": "d52_finger_proximal_7",
+   "origin": {
+    "xyz": [
+     0.0391541,
+     -0.003,
+     0.096355
+    ],
+    "rpy": [
+     4.42721e-15,
+     -0.174533,
+     -3.14159
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   }
+  },
+  {
+   "name": "dof_index_right_stretch_dip",
+   "type": "revolute",
+   "parent": "d54_finger_distal_7",
+   "child": "d55_finger_tip_7",
+   "origin": {
+    "xyz": [
+     -6.93889e-18,
+     0.0009,
+     0.031
+    ],
+    "rpy": [
+     -1.1429e-15,
+     -1.34615e-15,
+     -5.17275e-16
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   },
+   "mimic": {
+    "joint": "dof_index_right_stretch",
+    "multiplier": 0.4444444444444444,
+    "offset": 0.0
+   }
+  },
+  {
+   "name": "dof_index_right_stretch_pip",
+   "type": "revolute",
+   "parent": "d52_finger_proximal_7",
+   "child": "d54_finger_distal_7",
+   "origin": {
+    "xyz": [
+     6.93889e-18,
+     0.0009,
+     0.036
+    ],
+    "rpy": [
+     4.9872e-16,
+     6.93889e-16,
+     -1.49633e-15
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   },
+   "mimic": {
+    "joint": "dof_index_right_stretch",
+    "multiplier": 0.7222222222222222,
+    "offset": 0.0
+   }
+  },
+  {
+   "name": "dof_lower_arm_left_rotation",
+   "type": "revolute",
+   "parent": "c36s_elbow_lower_shell_s",
+   "child": "c09s_central_rotator_connector_s",
+   "origin": {
+    "xyz": [
+     -2.36084e-17,
+     0.021,
+     -0.0825
+    ],
+    "rpy": [
+     -6.65161e-16,
+     -5.88803e-15,
+     8.391e-15
+    ]
+   },
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {
+    "lower": -1.5708,
+    "upper": 1.5708
+   }
+  },
+  {
+   "name": "dof_lower_arm_right_rotation",
+   "type": "revolute",
+   "parent": "c36s_elbow_lower_shell_s_1",
+   "child": "c09s_central_rotator_connector_s_1",
+   "origin": {
+    "xyz": [
+     -4.438e-17,
+     0.021,
+     -0.0825
+    ],
+    "rpy": [
+     6.29561e-16,
+     -1.76124e-17,
+     3.13967e-15
+    ]
+   },
+   "axis": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "limit": {
+    "lower": -1.5708,
+    "upper": 1.5708
+   }
+  },
+  {
+   "name": "dof_middle_left_stretch",
+   "type": "revolute",
+   "parent": "d01_l_palm_left",
+   "child": "d52_finger_proximal_1",
+   "origin": {
+    "xyz": [
+     -0.0124013,
+     -0.003,
+     0.1
+    ],
+    "rpy": [
+     -1.94289e-15,
+     2.21159e-15,
+     -3.14159
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   }
+  },
+  {
+   "name": "dof_middle_left_stretch_dip",
+   "type": "revolute",
+   "parent": "d54_finger_distal_1",
+   "child": "d55_finger_tip_1",
+   "origin": {
+    "xyz": [
+     0.0,
+     0.0009,
+     0.031
+    ],
+    "rpy": [
+     -5.55112e-17,
+     2.76341e-15,
+     9.6774e-16
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   },
+   "mimic": {
+    "joint": "dof_middle_left_stretch",
+    "multiplier": 0.4444444444444444,
+    "offset": 0.0
+   }
+  },
+  {
+   "name": "dof_middle_left_stretch_pip",
+   "type": "revolute",
+   "parent": "d52_finger_proximal_1",
+   "child": "d54_finger_distal_1",
+   "origin": {
+    "xyz": [
+     0.0,
+     0.0009,
+     0.036
+    ],
+    "rpy": [
+     5.82867e-16,
+     -5.91711e-16,
+     -1.05739e-15
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   },
+   "mimic": {
+    "joint": "dof_middle_left_stretch",
+    "multiplier": 0.7222222222222222,
+    "offset": 0.0
+   }
+  },
+  {
+   "name": "dof_middle_right_stretch",
+   "type": "revolute",
+   "parent": "d01_r_palm_right",
+   "child": "d52_finger_proximal_6",
+   "origin": {
+    "xyz": [
+     0.0124013,
+     -0.003,
+     0.1
+    ],
+    "rpy": [
+     2.42208e-15,
+     -1.17851e-15,
+     -3.14159
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   }
+  },
+  {
+   "name": "dof_middle_right_stretch_dip",
+   "type": "revolute",
+   "parent": "d54_finger_distal_6",
+   "child": "d55_finger_tip_6",
+   "origin": {
+    "xyz": [
+     -1.73472e-18,
+     0.0009,
+     0.031
+    ],
+    "rpy": [
+     1.35337e-15,
+     -9.08977e-16,
+     -2.64407e-15
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   },
+   "mimic": {
+    "joint": "dof_middle_right_stretch",
+    "multiplier": 0.4444444444444444,
+    "offset": 0.0
+   }
+  },
+  {
+   "name": "dof_middle_right_stretch_pip",
+   "type": "revolute",
+   "parent": "d52_finger_proximal_6",
+   "child": "d54_finger_distal_6",
+   "origin": {
+    "xyz": [
+     -1.73472e-18,
+     0.0009,
+     0.036
+    ],
+    "rpy": [
+     -5.36107e-17,
+     1.6291e-15,
+     8.13816e-16
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   },
+   "mimic": {
+    "joint": "dof_middle_right_stretch",
+    "multiplier": 0.7222222222222222,
+    "offset": 0.0
+   }
+  },
+  {
+   "name": "dof_pinky_left_stretch",
+   "type": "revolute",
+   "parent": "d01_l_palm_left",
+   "child": "d52_finger_proximal",
+   "origin": {
+    "xyz": [
+     0.0391541,
+     -0.003,
+     0.0856857
+    ],
+    "rpy": [
+     -2.55019e-15,
+     -0.314159,
+     3.14159
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   }
+  },
+  {
+   "name": "dof_pinky_left_stretch_dip",
+   "type": "revolute",
+   "parent": "d54_finger_distal",
+   "child": "d55_finger_tip",
+   "origin": {
+    "xyz": [
+     -2.77556e-17,
+     0.0009,
+     0.031
+    ],
+    "rpy": [
+     -3.55055e-15,
+     -4.91274e-15,
+     3.60239e-16
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   },
+   "mimic": {
+    "joint": "dof_pinky_left_stretch",
+    "multiplier": 0.4444444444444444,
+    "offset": 0.0
+   }
+  },
+  {
+   "name": "dof_pinky_left_stretch_pip",
+   "type": "revolute",
+   "parent": "d52_finger_proximal",
+   "child": "d54_finger_distal",
+   "origin": {
+    "xyz": [
+     0.0,
+     0.0009,
+     0.036
+    ],
+    "rpy": [
+     3.93045e-15,
+     -2.80331e-15,
+     1.01313e-14
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   },
+   "mimic": {
+    "joint": "dof_pinky_left_stretch",
+    "multiplier": 0.7222222222222222,
+    "offset": 0.0
+   }
+  },
+  {
+   "name": "dof_pinky_right_stretch",
+   "type": "revolute",
+   "parent": "d01_r_palm_right",
+   "child": "d52_finger_proximal_4",
+   "origin": {
+    "xyz": [
+     -0.0391541,
+     -0.003,
+     0.0856857
+    ],
+    "rpy": [
+     1.4144e-15,
+     0.314159,
+     -3.14159
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   }
+  },
+  {
+   "name": "dof_pinky_right_stretch_dip",
+   "type": "revolute",
+   "parent": "d54_finger_distal_4",
+   "child": "d55_finger_tip_4",
+   "origin": {
+    "xyz": [
+     -5.55112e-17,
+     0.0009,
+     0.031
+    ],
+    "rpy": [
+     8.59798e-16,
+     -2.02616e-15,
+     -7.04168e-16
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   },
+   "mimic": {
+    "joint": "dof_pinky_right_stretch",
+    "multiplier": 0.4444444444444444,
+    "offset": 0.0
+   }
+  },
+  {
+   "name": "dof_pinky_right_stretch_pip",
+   "type": "revolute",
+   "parent": "d52_finger_proximal_4",
+   "child": "d54_finger_distal_4",
+   "origin": {
+    "xyz": [
+     0.0,
+     0.0009,
+     0.036
+    ],
+    "rpy": [
+     -1.42074e-15,
+     2.52576e-15,
+     -1.84266e-15
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   },
+   "mimic": {
+    "joint": "dof_pinky_right_stretch",
+    "multiplier": 0.7222222222222222,
+    "offset": 0.0
+   }
+  },
+  {
+   "name": "dof_ring_left_stretch",
+   "type": "revolute",
+   "parent": "d01_l_palm_left",
+   "child": "d52_finger_proximal_2",
+   "origin": {
+    "xyz": [
+     0.0143516,
+     -0.003,
+     0.096355
+    ],
+    "rpy": [
+     5.7786e-15,
+     -0.174533,
+     -3.14159
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   }
+  },
+  {
+   "name": "dof_ring_left_stretch_dip",
+   "type": "revolute",
+   "parent": "d54_finger_distal_2",
+   "child": "d55_finger_tip_2",
+   "origin": {
+    "xyz": [
+     1.38778e-17,
+     0.0009,
+     0.031
+    ],
+    "rpy": [
+     -2.02444e-16,
+     -2.77556e-17,
+     -8.67466e-30
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   },
+   "mimic": {
+    "joint": "dof_ring_left_stretch",
+    "multiplier": 0.4444444444444444,
+    "offset": 0.0
+   }
+  },
+  {
+   "name": "dof_ring_left_stretch_pip",
+   "type": "revolute",
+   "parent": "d52_finger_proximal_2",
+   "child": "d54_finger_distal_2",
+   "origin": {
+    "xyz": [
+     -1.38778e-17,
+     0.0009,
+     0.036
+    ],
+    "rpy": [
+     -3.56283e-15,
+     2.77556e-17,
+     1.17835e-29
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   },
+   "mimic": {
+    "joint": "dof_ring_left_stretch",
+    "multiplier": 0.7222222222222222,
+    "offset": 0.0
+   }
+  },
+  {
+   "name": "dof_ring_right_stretch",
+   "type": "revolute",
+   "parent": "d01_r_palm_right",
+   "child": "d52_finger_proximal_5",
+   "origin": {
+    "xyz": [
+     -0.0143516,
+     -0.003,
+     0.096355
+    ],
+    "rpy": [
+     3.55735e-16,
+     0.174533,
+     -3.14159
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   }
+  },
+  {
+   "name": "dof_ring_right_stretch_dip",
+   "type": "revolute",
+   "parent": "d54_finger_distal_5",
+   "child": "d55_finger_tip_5",
+   "origin": {
+    "xyz": [
+     -1.38778e-17,
+     0.0009,
+     0.031
+    ],
+    "rpy": [
+     7.21595e-16,
+     3.05311e-15,
+     1.3063e-16
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   },
+   "mimic": {
+    "joint": "dof_ring_right_stretch",
+    "multiplier": 0.4444444444444444,
+    "offset": 0.0
+   }
+  },
+  {
+   "name": "dof_ring_right_stretch_pip",
+   "type": "revolute",
+   "parent": "d52_finger_proximal_5",
+   "child": "d54_finger_distal_5",
+   "origin": {
+    "xyz": [
+     -2.77556e-17,
+     0.0009,
+     0.036
+    ],
+    "rpy": [
+     -8.82509e-17,
+     -5.27356e-16,
+     -1.38067e-15
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   },
+   "mimic": {
+    "joint": "dof_ring_right_stretch",
+    "multiplier": 0.7222222222222222,
+    "offset": 0.0
+   }
+  },
+  {
+   "name": "dof_shoulder_horizontal_left",
+   "type": "revolute",
+   "parent": "c64s_motor_axis_cap_inner_shoulder_s_1",
+   "child": "c69s_inner_part_outer_shoulder_s",
+   "origin": {
+    "xyz": [
+     0.06,
+     3.42579e-15,
+     -6.84735e-15
+    ],
+    "rpy": [
+     1.5708,
+     6.09721e-14,
+     1.02643e-14
+    ]
+   },
+   "axis": [
+    -0.0,
+    -1.0,
+    -0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 3.14159
+   }
+  },
+  {
+   "name": "dof_shoulder_horizontal_right",
+   "type": "revolute",
+   "parent": "c64s_motor_axis_cap_inner_shoulder_s",
+   "child": "c69s_inner_part_outer_shoulder_s_1",
+   "origin": {
+    "xyz": [
+     0.06,
+     9.10285e-17,
+     -6.07318e-16
+    ],
+    "rpy": [
+     1.5708,
+     -1.60278e-14,
+     3.14159
+    ]
+   },
+   "axis": [
+    -0.0,
+    1.0,
+    -0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 3.14159
+   }
+  },
+  {
+   "name": "dof_shoulder_vertical_left",
+   "type": "revolute",
+   "parent": "root",
+   "child": "c64s_motor_axis_cap_inner_shoulder_s_1",
+   "origin": {
+    "xyz": [
+     -3.38958e-17,
+     0.166,
+     -8.51891e-18
+    ],
+    "rpy": [
+     -1.5708,
+     2.22045e-16,
+     1.5708
+    ]
+   },
+   "axis": [
+    -1.0,
+    -0.0,
+    -0.0
+   ],
+   "limit": {
+    "lower": -1.42109e-14,
+    "upper": 3.14159
+   }
+  },
+  {
+   "name": "dof_shoulder_vertical_right",
+   "type": "revolute",
+   "parent": "root",
+   "child": "c64s_motor_axis_cap_inner_shoulder_s",
+   "origin": {
+    "xyz": [
+     1.65456e-16,
+     -0.166,
+     -1.46011e-16
+    ],
+    "rpy": [
+     1.5708,
+     1.60982e-15,
+     -1.5708
+    ]
+   },
+   "axis": [
+    1.0,
+    -0.0,
+    -0.0
+   ],
+   "limit": {
+    "lower": -1.42109e-14,
+    "upper": 3.14159
+   }
+  },
+  {
+   "name": "dof_thumb_left_opposition",
+   "type": "revolute",
+   "parent": "d01_l_palm_left",
+   "child": "d13_l_thumb_rotator_left",
+   "origin": {
+    "xyz": [
+     -0.0246013,
+     -0.0018,
+     0.0291072
+    ],
+    "rpy": [
+     -7.88669e-17,
+     -1.08476e-14,
+     8.39548e-15
+    ]
+   },
+   "axis": [
+    -0.228571,
+    0.0,
+    0.973527
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 2.0944
+   }
+  },
+  {
+   "name": "dof_thumb_left_stretch",
+   "type": "revolute",
+   "parent": "d13_l_thumb_rotator_left",
+   "child": "d57_thumb_proximal",
+   "origin": {
+    "xyz": [
+     -0.025055,
+     0.0,
+     -0.00580543
+    ],
+    "rpy": [
+     1.63553,
+     0.522691,
+     -1.53845
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   }
+  },
+  {
+   "name": "dof_thumb_left_stretch_ip",
+   "type": "revolute",
+   "parent": "d57_thumb_proximal",
+   "child": "d58_thumb_tip",
+   "origin": {
+    "xyz": [
+     5.55112e-17,
+     0.0018,
+     0.045
+    ],
+    "rpy": [
+     3.47639e-15,
+     -1.38951e-15,
+     7.96585e-15
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   }
+  },
+  {
+   "name": "dof_thumb_right_opposition",
+   "type": "revolute",
+   "parent": "d01_r_palm_right",
+   "child": "d13_r_thumb_rotator_right",
+   "origin": {
+    "xyz": [
+     0.0246013,
+     -0.0018,
+     0.0291072
+    ],
+    "rpy": [
+     -8.35115e-17,
+     -6.9582e-15,
+     6.5286e-15
+    ]
+   },
+   "axis": [
+    -0.228571,
+    0.0,
+    -0.973527
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 2.0944
+   }
+  },
+  {
+   "name": "dof_thumb_right_stretch",
+   "type": "revolute",
+   "parent": "d13_r_thumb_rotator_right",
+   "child": "d57_thumb_proximal_1",
+   "origin": {
+    "xyz": [
+     0.025055,
+     -5.55112e-17,
+     -0.00580543
+    ],
+    "rpy": [
+     1.63553,
+     -0.522691,
+     1.53845
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   }
+  },
+  {
+   "name": "dof_thumb_right_stretch_ip",
+   "type": "revolute",
+   "parent": "d57_thumb_proximal_1",
+   "child": "d58_thumb_tip_1",
+   "origin": {
+    "xyz": [
+     5.55112e-17,
+     0.0018,
+     0.045
+    ],
+    "rpy": [
+     -3.40006e-16,
+     6.07153e-17,
+     1.38778e-15
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": 0.0,
+    "upper": 1.5708
+   }
+  },
+  {
+   "name": "dof_tilt_forward_motor",
+   "type": "revolute",
+   "parent": "a71s_inner_part_s",
+   "child": "a81_motor_shaft",
+   "origin": {
+    "xyz": [
+     -9.95003e-18,
+     -0.048,
+     0.026
+    ],
+    "rpy": [
+     -2.21867e-31,
+     4.37906e-47,
+     -2.46519e-32
+    ]
+   },
+   "axis": [
+    -1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": -0.785398,
+    "upper": 0.785398
+   }
+  },
+  {
+   "name": "dof_turn_head_motor",
+   "type": "revolute",
+   "parent": "root",
+   "child": "a71s_inner_part_s",
+   "origin": {
+    "xyz": [
+     -4.43971e-17,
+     7.36724e-18,
+     0.1415
+    ],
+    "rpy": [
+     -2.45717e-16,
+     4.23693e-16,
+     1.5708
+    ]
+   },
+   "axis": [
+    -0.0,
+    -0.0,
+    1.0
+   ],
+   "limit": {
+    "lower": -1.5708,
+    "upper": 1.5708
+   }
+  },
+  {
+   "name": "dof_upper_arm_left_rotation",
+   "type": "revolute",
+   "parent": "c69s_inner_part_outer_shoulder_s",
+   "child": "c10s_upper_central_rotator_connector_s",
+   "origin": {
+    "xyz": [
+     -5.21805e-15,
+     4.53835e-15,
+     -0.1405
+    ],
+    "rpy": [
+     1.6696e-17,
+     -9.04421e-18,
+     1.5708
+    ]
+   },
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limit": {
+    "lower": -1.5708,
+    "upper": 1.5708
+   }
+  },
+  {
+   "name": "dof_upper_arm_right_rotation",
+   "type": "revolute",
+   "parent": "c69s_inner_part_outer_shoulder_s_1",
+   "child": "c10s_upper_central_rotator_connector_s_1",
+   "origin": {
+    "xyz": [
+     8.32667e-17,
+     8.83528e-17,
+     -0.1405
+    ],
+    "rpy": [
+     -7.93237e-29,
+     1.87589e-17,
+     1.5708
+    ]
+   },
+   "axis": [
+    0.0,
+    0.0,
+    -1.0
+   ],
+   "limit": {
+    "lower": -1.5708,
+    "upper": 1.5708
+   }
+  },
+  {
+   "name": "dof_wrist_left",
+   "type": "revolute",
+   "parent": "c09s_central_rotator_connector_s",
+   "child": "d01_l_palm_left",
+   "origin": {
+    "xyz": [
+     2.47084e-15,
+     5.28049e-16,
+     -0.1549
+    ],
+    "rpy": [
+     -3.14159,
+     8.72149e-15,
+     1.5708
+    ]
+   },
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": -0.523599,
+    "upper": 0.523599
+   }
+  },
+  {
+   "name": "dof_wrist_right",
+   "type": "revolute",
+   "parent": "c09s_central_rotator_connector_s_1",
+   "child": "d01_r_palm_right",
+   "origin": {
+    "xyz": [
+     2.20174e-16,
+     8.24784e-17,
+     -0.1549
+    ],
+    "rpy": [
+     -3.14159,
+     1.7472e-15,
+     -1.5708
+    ]
+   },
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "limit": {
+    "lower": -0.523599,
+    "upper": 0.523599
+   }
+  }
+ ],
+ "stats": {
+  "links": 45,
+  "joints": 44,
+  "triangles": 543485
+ },
+ "pibFinish": true
+}
