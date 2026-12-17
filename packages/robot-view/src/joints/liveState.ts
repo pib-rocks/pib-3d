@@ -1,5 +1,6 @@
 import type { JointMappingDocument, JointMappingEntry } from './mapping.js';
 import { motorRadToModelRad } from './mapping.js';
+import { fingerLinkage, type FingerLinkage } from './fingerLinkage.js';
 import type { RobotModel } from '../types.js';
 
 export interface JointStateSample {
@@ -12,6 +13,19 @@ export interface SampleToModelResult {
   values: Record<string, number>;
   unknown: string[];
   dropped: boolean;
+}
+
+// Loaded models are immutable. Reuse the name index across live samples and pose updates.
+const nameIndex = new WeakMap<RobotModel, Set<string>>();
+
+function jointNames(model: RobotModel | null): Set<string> | null {
+  if (!model) return null;
+  let names = nameIndex.get(model);
+  if (!names) {
+    names = new Set(model.joints.map((j) => j.name));
+    nameIndex.set(model, names);
+  }
+  return names;
 }
 
 export function mappingByMotor(mapping: JointMappingDocument): Map<string, JointMappingEntry> {
@@ -98,14 +112,20 @@ export function applyMimic(
 }
 
 /**
- * Followers come from exactly one authority: the model's mimic entries when the model has any,
- * otherwise the legacy mapping coupling. Applying both would overwrite one with the other.
+ * The native hand has rigid rods. Its URDF mimic entries are the linear fallback for other
+ * consumers. Use one source of follower angles per model, never apply both in succession.
  */
 export function applyModelOrMapping(
   values: Record<string, number>,
   model: RobotModel | null,
   mapping: JointMappingDocument | null,
 ): Record<string, number> {
+  const hand = fingerLinkage(model);
+  if (hand) {
+    const out = { ...values };
+    hand.fill(out);
+    return out;
+  }
   if (model?.joints.some((joint) => joint.mimic)) return applyMimic(values, model);
   if (mapping) return applyCouplings(values, mapping);
   return values;
@@ -122,7 +142,7 @@ export function sampleToModelJoints(
   }
 
   const byMotor = mapping ? mappingByMotor(mapping) : new Map<string, JointMappingEntry>();
-  const modelJoints = model ? new Set(model.joints.map((j) => j.name)) : null;
+  const modelJoints = jointNames(model);
   const values: Record<string, number> = {};
   const unknown: string[] = [];
 
@@ -156,7 +176,7 @@ export function resolveJointStateMap(
   model: RobotModel | null = null,
 ): Record<string, number> {
   const byMotor = mapping ? mappingByMotor(mapping) : new Map<string, JointMappingEntry>();
-  const modelJoints = model ? new Set(model.joints.map((j) => j.name)) : null;
+  const modelJoints = jointNames(model);
   const out: Record<string, number> = {};
   for (const [key, value] of Object.entries(map)) {
     if (modelJoints?.has(key)) {
@@ -176,6 +196,7 @@ export function resolveJointStateMap(
 export type LiveFrameCallback = (values: Record<string, number>) => void;
 
 export class LiveJointInterpolator {
+  private hand: FingerLinkage | null = null;
   private previousStampMs: number | null = null;
   private periodMs = 50;
   private displayed: Record<string, number> = {};
@@ -217,6 +238,7 @@ export class LiveJointInterpolator {
       model,
     );
     if (dropped) return { dropped: true, values: {} };
+    this.hand = fingerLinkage(model);
 
     const freshUnknown = unknown.filter((m) => !this.warnedUnknown.has(m));
     if (freshUnknown.length) {
@@ -282,6 +304,9 @@ export class LiveJointInterpolator {
     const next: Record<string, number> = { ...this.displayed };
     let settling = false;
     for (const [joint, target] of Object.entries(this.target)) {
+      // Interpolating the tip itself would make the rod change length mid-stroke.
+      const driver = this.hand?.driverOf.get(joint);
+      if (driver && this.target[driver] !== undefined) continue;
       const cur = this.displayed[joint] ?? target;
       if (Math.abs(cur - target) < 1e-5) {
         next[joint] = target;
@@ -290,6 +315,7 @@ export class LiveJointInterpolator {
       settling = true;
       next[joint] = cur + (target - cur) * alpha;
     }
+    this.hand?.fill(next);
     this.displayed = next;
     this.onFrame(this.displayed);
 

@@ -12,6 +12,7 @@ import type { JointMappingDocument } from '../src/joints/mapping.js';
 import type { JointMimic, ModelJoint, RobotModel } from '../src/types.js';
 import { PibRobotView, registerPibRobotView } from '../src/element/PibRobotView.js';
 import { fetchModel, loadLinkMeshes } from '../src/model/loadModel.js';
+import { readNativeModel } from './fixtures/nativeModel.js';
 
 // The element path is exercised without WebGL, meshes or a renderer: only the data path matters
 // here, so the model fetch and the mesh loader are replaced by inert stand-ins and the scene
@@ -571,6 +572,84 @@ describe('PibRobotView on a native model', () => {
     globalThis.fetch = originalFetch;
     vi.mocked(fetchModel).mockReset();
     vi.mocked(loadLinkMeshes).mockReset();
+  });
+
+  it('curls all three links immediately via slider or API, even without a catalogue', async () => {
+    const { el } = await mountViewer({ model: readNativeModel('edu') });
+    const name = 'dof_index_left_stretch';
+    const root = el.shadowRoot!;
+    const input = root.querySelector<HTMLInputElement>('[data-joint="' + name + '"] input')!;
+    const viewer = el as unknown as { motionByJoint: Map<string, { motion: THREE.Object3D }> };
+    const tip = viewer.motionByJoint.get(name + '_dip')!.motion;
+    try {
+      expect(root.querySelectorAll('#joints input')).toHaveLength(26);
+      input.value = '90';
+      input.dispatchEvent(new Event('input'));
+      expect(el.jointStates[name + '_pip']).toBeCloseTo(Math.PI / 2);
+      expect(tip.rotation.x).toBeCloseTo(-Math.PI / 2);
+      el.setJoint(name, Math.PI / 4);
+      expect(tip.rotation.x).toBeCloseTo(-24.150018 * Math.PI / 180, 6);
+      el.resetPose();
+      expect(tip.rotation.x).toBeCloseTo(0, 9);
+    } finally {
+      el.dispose();
+    }
+  });
+
+  it('sends only the MCP, keeps its tip with the slider and restores feedback on stop', async () => {
+    const { el } = await mountViewer({ model: readNativeModel('5s'), catalogueUrl: './catalogue.json' });
+    const name = 'dof_thumb_right_stretch';
+    const commands: Record<string, number>[] = [];
+    el.addEventListener('commandrequest', (e) => commands.push((e as CustomEvent).detail.values));
+    el.jointLimits = Object.fromEntries(el.catalogue!.joints.map((j) => [j.urdfJoint, { min: 0, max: 1.5708 }]));
+    el.mode = 'command';
+    const input = el.shadowRoot!.querySelector<HTMLInputElement>('[data-joint="' + name + '"] input')!;
+    vi.useFakeTimers();
+    try {
+      el.setJointStates({ [name]: 0 });
+      input.value = '90';
+      input.dispatchEvent(new Event('input'));
+      vi.advanceTimersByTime(1);
+      expect(commands).toEqual([{ [name]: Math.PI / 2 }]);
+      el.setJointStateSample({ names: [name], positions: [Math.PI / 4], stampMs: 0 });
+      vi.advanceTimersByTime(150);
+      expect(el.jointStates[name + '_ip']).toBeCloseTo(Math.PI / 2, 8);
+      el.stop();
+      expect(el.jointStates[name + '_ip']).toBeCloseTo(36.964244 * Math.PI / 180, 6);
+      expect(commands).toHaveLength(1);
+    } finally {
+      el.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('updates just the finger in a saved pose and restores its chain when an edit is cancelled', async () => {
+    const { el } = await mountViewer({ model: readNativeModel('edu'), catalogueUrl: './catalogue.json' });
+    const driver = 'dof_index_right_stretch';
+    const other = 'dof_ring_left_stretch';
+    const viewer = el as unknown as { applyNativePose: (name: string) => Promise<void> };
+    try {
+      el.setJointStates({ [driver]: 0, [other]: Math.PI / 2 });
+      globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({
+        joints: [{ key: 'index_right_stretch', rad: Math.PI / 4 }],
+      }))) as unknown as typeof fetch;
+      await viewer.applyNativePose('Grip');
+      const saved = el.jointStates;
+      expect(saved[driver + '_dip']).toBeCloseTo(24.150018 * Math.PI / 180, 6);
+      expect(saved[other + '_dip']).toBeCloseTo(Math.PI / 2);
+
+      el.jointLimits = Object.fromEntries(el.catalogue!.joints.map((j) => [j.urdfJoint, { min: 0, max: 1.5708 }]));
+      el.mode = 'command';
+      el.setJointStates({ [driver]: Math.PI / 4, [other]: Math.PI / 2 });
+      const input = el.shadowRoot!.querySelector<HTMLInputElement>('[data-joint="' + driver + '"] input')!;
+      input.value = '90';
+      input.dispatchEvent(new Event('input'));
+      expect(el.jointStates[driver + '_dip']).toBeCloseTo(Math.PI / 2);
+      el.cancelPending();
+      expect(el.jointStates).toEqual(saved);
+    } finally {
+      el.dispose();
+    }
   });
 
   it('loads without a mapping and does not report a mapping error', async () => {
