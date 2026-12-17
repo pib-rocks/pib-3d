@@ -34,6 +34,7 @@ export function createScene(canvas: HTMLCanvasElement, width: number, height: nu
 
   scene.add(new THREE.HemisphereLight(0xffffff, 0x2b3138, 1.35));
   const key = new THREE.DirectionalLight(0xffffff, 2.0);
+  key.name = 'pib-key-light';
   key.position.set(2.5, 4.0, 2.0);
   scene.add(key);
   const fill = new THREE.DirectionalLight(0xbfd4ff, 0.75);

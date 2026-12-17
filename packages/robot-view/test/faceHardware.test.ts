@@ -375,3 +375,17 @@ describe('addFaceHardware', () => {
     expect(source.drawn).toEqual([0]);
   });
 });
+
+it('centres the native edu eyes without duplicating an existing LCD or camera', () => {
+  stubCanvas();
+  const head = headLink(-41.5);
+  head.userData.cadHardware = ['camera', 'display', 'mic'];
+  const group = addFaceHardware(head, () => {}, async () => null)!;
+  expect(group.children.map((o) => o.name)).toEqual(['face-eyes']);
+  head.updateMatrixWorld(true);
+  const p = group.children[0]!.getWorldPosition(new THREE.Vector3()).multiplyScalar(1000);
+  expect(p.x).toBeCloseTo(-0.055, 2);
+  expect(p.y).toBeLessThan(-47);
+  expect(p.z).toBeCloseTo(74.598, 2);
+  disposeObject3D(head);
+});

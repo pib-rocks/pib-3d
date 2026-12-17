@@ -35,6 +35,8 @@ function tuneMeshMaterials(mesh: THREE.Mesh): void {
   for (const m of mats) {
     const std = m as THREE.MeshStandardMaterial;
     std.envMapIntensity = 0.6;
+    // The emitters are calibrated to the logo in display space.
+    if (std.name?.startsWith('pib-led-')) std.toneMapped = false;
     if (std.metalness !== undefined) std.metalness = Math.min(std.metalness, 0.35);
   }
 }
@@ -122,6 +124,7 @@ export async function loadLinkMeshes(
       if (!link) break;
       const url = meshUrl(model, link, modelUrl);
       const node = await loadMeshPrototype(url, link.name);
+      if (link.cadHardware) node.userData.cadHardware = link.cadHardware;
       linkNodes.set(link.name, node);
       done.count += 1;
       onProgress(done.count, total);

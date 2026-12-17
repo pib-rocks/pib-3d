@@ -256,3 +256,14 @@ describe('addChestButtons', () => {
     expect(mic.position.x * 1000).toBeCloseTo(HARDWARE.micArray.origin[0] - 41.5, 2);
   });
 });
+
+it('uses native switches and microphone without fetching the auxiliary GLB', async () => {
+  const request = stubHardwareFetch(200);
+  const body = link(BODY_LINK, HARDWARE.bodyBounds);
+  const head = link(HEAD_LINK, FACE.headBounds);
+  body.userData.cadHardware = ['buttons'];
+  head.userData.cadHardware = ['mic'];
+  expect(await addChestButtons(body)).toBeNull();
+  expect(await addMicArray(head)).toBeNull();
+  expect(request).not.toHaveBeenCalled();
+});

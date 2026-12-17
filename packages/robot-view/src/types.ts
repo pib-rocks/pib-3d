@@ -4,6 +4,8 @@ export interface ModelLink {
   name: string;
   mesh: string;
   parts?: string[];
+  /** Physical components already supplied by an Onshape GLB export. */
+  cadHardware?: ('camera' | 'display' | 'mic' | 'buttons')[];
 }
 
 export interface JointLimit {
@@ -34,6 +36,8 @@ export interface ModelJoint {
 
 export interface RobotModel {
   build?: string;
+  /** Opt-in lighting profile for the native GLB print palette. */
+  pibFinish?: boolean;
   links: ModelLink[];
   joints: ModelJoint[];
   stats?: unknown;
