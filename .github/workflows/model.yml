@@ -52,6 +52,10 @@ jobs:
           npm ci --prefix tools
           python tools/test_pib_finish.py
 
+      # fkReference loads the real GLBs from web/meshes, which is not in git.
+      - name: bake the viewer meshes for the kinematics tests
+        run: python tools/build_web_assets.py
+
       # Includes the arm symmetry and finger coupling guards for historical models.
       - name: viewer, hardware and mapping tests
         working-directory: packages/robot-view
