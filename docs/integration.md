@@ -42,13 +42,45 @@ import '@pib/robot-view';               // registers <pib-robot-view>
 
 ## Live state and commands
 
-- `setJointStateSample({ names, positions, stampMs })` — `names` are backend motor names,
-  `positions` are the radians from `/joint_states`; the mapping converts them.
+- `setJointStateSample({ names, positions, stampMs })` accepts native `dof_*` names
+  and joint radians from `/joint_states`. Legacy motor names use the motor mapping.
 - `jointStates` / `setJointStates(map)` — URDF joint names in model radians.
 - `setCommandedStates(map)` — targets from the host, drawn against the actual values.
 - `mode` (`read` | `preview` | `command`) and `effectiveMode`: `command` falls back to
   `preview` while the mapping is not trustworthy, with `guardReason` explaining it.
 - `dispose()` on `disconnectedCallback`; safe to call twice.
+
+### Native pib 5 finger linkage
+
+EDU and Advanced send up to 26 driven angles. Each finger's `_stretch` angle
+drives its local middle and tip angles. Thumb flexion drives the thumb tip.
+Thumb opposition stays independent. The viewer derives 18 passive angles for
+display, including during slider edits and between live samples. Only the
+driven joints belong in a command.
+
+The [viewer](../packages/robot-view/src/joints/fingerLinkage.ts) solves the
+two consecutive four-bars for each long finger and one for the thumb. In the
+flexion plane, the hinge displacement and rod pin radius are in millimetres.
+
+| Output | Local input | Hinge displacement | Pin radius |
+|---|---|---|---|
+| PIP | MCP | (36, 0.9) | 7 |
+| DIP | PIP | (31, 0.9) | 7 |
+| Thumb IP | Thumb MCP | (45, 1.8) | 7.4 |
+
+The viewer tabulates local angles at 1° intervals and interpolates between
+them. The [91 reference poses](../packages/robot-view/test/fixtures/pib5-finger-deg.csv)
+come from the December 2026 planar linkage simulation. At 45° MCP, expect
+34.798° PIP and 24.150° DIP. At 90° all three hinges reach 90°.
+
+On each new model, the viewer checks the 44-joint layout, axes, stops, parent
+links, local hinge offsets and original 16 mimic rules. Unrecognized models
+keep their existing coupling rules. If the rod pins move in CAD without a
+joint change, recheck the radii and reference poses separately. Run
+`npm test -- fingerLinkage liveStateModel` in `packages/robot-view` to check
+both generated URDFs. ROS consumers still see the linear URDF mimic ratios
+and free thumb tips. Motor calibration, cable travel and contact forces are
+outside this display model.
 
 ## Matching the model to the robot
 

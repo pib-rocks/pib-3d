@@ -8,6 +8,7 @@ import type {
 } from '../types.js';
 import type { CatalogueJoint } from './catalogue.js';
 import { uiRangeFromMotorLimits } from './commandPath.js';
+import { fingerLinkage } from './fingerLinkage.js';
 import { HEAD, LEFT_ARM, REGION_ORDER, RIGHT_ARM } from './regions.js';
 import {
   formatJointLabel,
@@ -93,6 +94,8 @@ export function buildJointPanel(opts: JointPanelOptions): JointPanelHandles {
   } = opts;
   const jointsRoot = root.querySelector('#joints') as HTMLElement;
   const motionByJoint = new Map(motions.map((m) => [m.joint.name, m]));
+  const rows = new Map<string, HTMLElement>();
+  const hand = fingerLinkage(model);
   let requestedMode: ViewerMode = 'preview';
   let effectiveMode: ViewerMode = 'preview';
   let motorLimits: MotorLimitMap | null = null;
@@ -172,7 +175,9 @@ export function buildJointPanel(opts: JointPanelOptions): JointPanelHandles {
     ? motions.filter((m) => catalogueByUrdf!.has(m.joint.name))
     : mappingByJoint.size > 0
       ? motions.filter((m) => mappingByJoint.get(m.joint.name)?.class === 'driven')
-      : motions;
+      : hand
+        ? motions.filter((m) => !hand.driverOf.has(m.joint.name))
+        : motions;
 
   // A driven row belongs to the side its MOTOR is on. The CAD joint names for the arms are
   // crossed over - the joint named "left" carries the right motor - so grouping by joint name
@@ -261,6 +266,7 @@ export function buildJointPanel(opts: JointPanelOptions): JointPanelHandles {
           </div>
           <div class="cmd-delta"></div>`;
       jointsRoot.appendChild(wrap);
+      rows.set(joint.name, wrap);
       const input = wrap.querySelector('input') as HTMLInputElement;
       const out = wrap.querySelector('.val') as HTMLElement;
       out.textContent = formatJointLabel(joint, 0);
@@ -394,16 +400,15 @@ export function buildJointPanel(opts: JointPanelOptions): JointPanelHandles {
   };
 
   const setJointUi = (jointName: string, radians: number) => {
+    const row = getRow(jointName);
+    if (!row) return;
     const m = motionByJoint.get(jointName);
     if (!m) return;
-    const row = getRow(jointName);
-    const input = row?.querySelector('input') as HTMLInputElement | null;
-    const out = row?.querySelector('.val') as HTMLElement | null;
+    const input = row.querySelector('input');
+    const out = row.querySelector<HTMLElement>('.val');
     if (input) input.value = String(toUi(m.joint, radians));
     if (out) out.textContent = formatJointLabel(m.joint, radians);
-    if (row) {
-      updateTrackMarkers(m.joint, row, radians, commanded.get(jointName) ?? null);
-    }
+    updateTrackMarkers(m.joint, row, radians, commanded.get(jointName) ?? null);
   };
 
   const setCommandedJoint = (jointName: string, radians: number | null) => {
@@ -436,8 +441,7 @@ export function buildJointPanel(opts: JointPanelOptions): JointPanelHandles {
     el.classList.toggle('on', stale);
   };
 
-  const getRow = (jointName: string): HTMLElement | null =>
-    jointsRoot.querySelector(`[data-joint="${jointName}"]`);
+  const getRow = (jointName: string): HTMLElement | null => rows.get(jointName) ?? null;
 
   const getInput = (jointName: string): HTMLInputElement | null =>
     getRow(jointName)?.querySelector('input') ?? null;
