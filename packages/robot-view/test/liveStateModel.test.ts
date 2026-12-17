@@ -584,6 +584,33 @@ describe('PibRobotView on a native model', () => {
     el.dispose();
   });
 
+  it('replaces the robot on reload and releases the previous screen and LED textures', async () => {
+    const { el, errors } = await mountViewer();
+    const viewer = el as unknown as {
+      load: () => Promise<void>;
+      sceneBundle: { modelRoot: THREE.Group };
+    };
+    const { modelRoot } = viewer.sceneBundle;
+    const previous = modelRoot.children[0]!;
+    const screen = new THREE.Texture();
+    const leds = new THREE.Texture();
+    const stopEyes = vi.spyOn(screen, 'dispose');
+    const releaseLeds = vi.spyOn(leds, 'dispose');
+    const material = new THREE.MeshStandardMaterial({ map: screen, emissiveMap: leds });
+    previous.add(new THREE.Mesh(new THREE.BoxGeometry(), material));
+    try {
+      await viewer.load();
+      await viewer.load();
+      expect(errors).toEqual([]);
+      expect(modelRoot.children).toHaveLength(1);
+      expect(previous.parent).toBeNull();
+      expect(stopEyes).toHaveBeenCalledTimes(1);
+      expect(releaseLeds).toHaveBeenCalledTimes(1);
+    } finally {
+      el.dispose();
+    }
+  });
+
   it('still reports a missing mapping for a legacy model', async () => {
     const { el, errors } = await mountViewer({ model: legacyModel() });
     expect(errors).toHaveLength(1);

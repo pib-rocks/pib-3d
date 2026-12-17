@@ -13,6 +13,11 @@ built by pointing --urdf, --package-root and --mesh-prefix at it::
     python3 tools/build_web_assets.py --urdf <export>/urdf/pib_5s.urdf \\
         --package-root <export> --mesh-prefix package://pib_5s/ --out <dir>
 
+For native edu and Advanced GLBs, --pib-finish keeps the CAD normals, sRGB colours,
+inlays, diffusers and transparent glass. --pib-exterior additionally samples
+visibility within each rigid link (optional, needs embreex). Use that only
+for outside views. Leave it off for cutaways or inspection of internal parts.
+
 Once the GLBs are written they are simplified and meshopt-compressed in place by
 ``tools/optimize_web_meshes.mjs`` (about 35 MB -> 3 MB). That step needs Node and
 the dependencies of ``tools/package.json``::
@@ -35,6 +40,7 @@ import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
+from collections import Counter
 
 import numpy as np
 
@@ -198,7 +204,7 @@ def check(urdf, mesh_prefix, package_root):
     return 0 if not problems else 1
 
 
-def optimize_meshes(mesh_out):
+def optimize_meshes(mesh_out, finish=False):
     """Simplify and meshopt-compress the baked GLBs in place. Needs Node, hence the late check.
 
     Returns the optimizer's JSON report, or None when the report could not be
@@ -226,7 +232,8 @@ def optimize_meshes(mesh_out):
         report_path = os.path.join(tmp, "report.json")
         try:
             result = subprocess.run(
-                [node, OPTIMIZER, "--dir", mesh_out, "--report", report_path],
+                [node, OPTIMIZER, "--dir", mesh_out, "--report", report_path]
+                + (["--cad-normals", "--ratio", "0.14", "--simplify-error", "0.0015"] if finish else []),
                 cwd=ROOT,
             )
         except OSError as error:
@@ -244,7 +251,7 @@ def optimize_meshes(mesh_out):
             return None
 
 
-def build(urdf, out, mesh_prefix, package_root, optimize=True):
+def build(urdf, out, mesh_prefix, package_root, optimize=True, finish=False, exterior=False):
     """Bake one GLB per link plus model.json. Needs trimesh, hence the late import."""
     try:
         import trimesh
@@ -258,13 +265,40 @@ def build(urdf, out, mesh_prefix, package_root, optimize=True):
     os.makedirs(mesh_out, exist_ok=True)
     robot = parse_urdf(urdf)
 
+    if finish:
+        import pib_finish
     cache = {}
+    appearance = Counter()
     total_tris = 0
     links_out, links_missing = [], 0
     t0 = time.time()
 
     for link in robot.findall("link"):
         name = link.get("name")
+        if finish:
+            visuals = [v for v in link.findall("visual") if v.find("geometry/mesh") is not None]
+            palette = pib_finish.button_palette(visuals)
+            instances = []
+            for vis in visuals:
+                path = mesh_file(vis.find("geometry/mesh").get("filename"), mesh_prefix, package_root)
+                if not path.lower().endswith(".glb"):
+                    raise BuildError("--pib-finish requires a native GLB export")
+                org = vis.find("origin")
+                transform = np.eye(4)
+                if org is not None:
+                    transform[:3, :3] = rpy_matrix(*vec(org.get("rpy")))
+                    transform[:3, 3] = vec(org.get("xyz"))
+                instances.append((path, transform, palette.get(vis)))
+            triangles, hardware = pib_finish.bake_link(
+                instances, cache, os.path.join(mesh_out, f"{name}.glb"), exterior, appearance)
+            if not triangles:
+                raise BuildError(f"native link {name} has no renderable GLB triangles")
+            total_tris += triangles
+            entry = {"name": name, "mesh": f"meshes/{name}.glb"}
+            if hardware:
+                entry["cadHardware"] = hardware
+            links_out.append(entry)
+            continue
         by_color = {}
         for vis in link.findall("visual"):
             mesh_el = vis.find("geometry/mesh")
@@ -308,14 +342,16 @@ def build(urdf, out, mesh_prefix, package_root, optimize=True):
         scene.export(os.path.join(mesh_out, f"{name}.glb"))
         links_out.append({"name": name, "mesh": f"meshes/{name}.glb", "parts": len(by_color)})
 
+    if finish:
+        pib_finish.report_appearance(appearance, robot.get("name"))
+
     # shrink the bake before it is stamped, so the stamp covers what is shipped
-    report = optimize_meshes(mesh_out) if optimize else None
+    report = optimize_meshes(mesh_out, finish) if optimize else None
     baked_tris = total_tris
     if report is not None:
         total_tris = report.get("totals", {}).get("trianglesAfter", baked_tris)
 
     joints = joint_entries(robot)
-
 
     # the welded-away CAD parts still have names: carry them into the model file
     groups = {}
@@ -339,6 +375,8 @@ def build(urdf, out, mesh_prefix, package_root, optimize=True):
         "joints": joints,
         "stats": {"links": len(links_out), "joints": len(joints), "triangles": total_tris},
     }
+    if finish:
+        model["pibFinish"] = True
     with open(os.path.join(out, "model.json"), "w") as fh:
         json.dump(model, fh, indent=1)
 
@@ -368,10 +406,23 @@ def parse_args(argv=None):
                              f"(default {DEFAULT_MESH_PREFIX})")
     parser.add_argument("--check", action="store_true",
                         help="validate the URDF and resolve every mesh, write nothing")
+    parser.add_argument("--pib-exterior", action="store_true",
+                        help="sample hidden faces per rigid link for external viewing (requires --pib-finish and embreex)")
+    parser.add_argument("--pib-finish", action="store_true",
+                        help="use native Onshape GLB normals and pib print/LED materials")
     parser.add_argument("--no-optimize", action="store_true",
                         help="ship the raw bake; skip the meshopt compression step "
                              "(which needs node and `npm install --prefix tools`)")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.pib_exterior and not args.pib_finish:
+        parser.error("--pib-exterior needs --pib-finish")
+    if args.pib_finish and not args.check:
+        import importlib.util
+        if not importlib.util.find_spec("PIL"):
+            parser.error("--pib-finish needs Pillow (pip install -r tools/requirements-glb.txt)")
+        if args.pib_exterior and not importlib.util.find_spec("embreex"):
+            parser.error("--pib-exterior needs embreex (pip install -r tools/requirements-glb.txt)")
+    return args
 
 
 def main(argv=None):
@@ -380,7 +431,8 @@ def main(argv=None):
         if args.check:
             return check(absolute(args.urdf), args.mesh_prefix, absolute(args.package_root))
         return build(absolute(args.urdf), absolute(args.out), args.mesh_prefix,
-                     absolute(args.package_root), optimize=not args.no_optimize)
+                     absolute(args.package_root), optimize=not args.no_optimize, finish=args.pib_finish,
+                     exterior=args.pib_exterior)
     except BuildError as error:
         print(f"build_web_assets: {error}", file=sys.stderr)
         print("RESULT: FAIL")

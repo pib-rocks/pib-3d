@@ -6,7 +6,7 @@ export const DEFAULT_EYES_URL = './assets/pib-eyes.gif';
 /**
  * pib's face display and OAK-D Lite camera, drawn by the viewer.
  *
- * The CAD export has neither part (it holds the printed parts only), so the viewer adds them
+ * Print-only exports omit both devices. For those models the viewer adds them
  * to the head link as simple shapes: a black display playing pib's eye animation (the GIF the
  * robot's own display shows) and the camera's black window with its three lenses. Nothing here is in the
  * URDF, so pib-sdk and ROS are unaffected.
@@ -78,6 +78,11 @@ const HEAD_FRAMES: readonly FrameCandidate[] = [
   {
     bounds: FACE.headBounds,
     matrix: () => new THREE.Matrix4(),
+  },
+  {
+    // Centred A81 in the corrected URDF zero pose. The LCD lies at -47 mm.
+    bounds: { min: [-115.82, -50.40, -43.14], max: [115.82, 93.60, 161.36] },
+    matrix: () => new THREE.Matrix4().makeTranslation(mm(-41.5), 0, 0),
   },
   {
     // Native pib5edu export: the head shell is shifted -41.5 mm in X and pitched +45 deg around X.
@@ -265,20 +270,25 @@ function faceForward(mesh: THREE.Mesh): THREE.Mesh {
   return mesh;
 }
 
-function buildFaceHardware(texture: THREE.CanvasTexture): THREE.Group {
+function buildFaceHardware(texture: THREE.CanvasTexture, cad: readonly string[]): THREE.Group {
   const group = new THREE.Group();
   group.name = FACE_HARDWARE_NAME;
 
   const d = FACE.display;
-  const display = new THREE.Mesh(
-    new THREE.BoxGeometry(mm(d.width), mm(d.depth), mm(d.height)),
-    new THREE.MeshStandardMaterial({ color: 0x050506, roughness: 0.25, metalness: 0 }),
-  );
-  display.name = 'face-display';
-  display.position.set(mm(d.x), mm(d.front + d.depth / 2), mm(d.z));
-  group.add(display);
+  if (!cad.includes('display')) {
+    const display = new THREE.Mesh(
+      new THREE.BoxGeometry(mm(d.width), mm(d.depth), mm(d.height)),
+      new THREE.MeshStandardMaterial({ color: 0x050506, roughness: 0.25, metalness: 0 }),
+    );
+    display.name = 'face-display';
+    display.position.set(mm(d.x), mm(d.front + d.depth / 2), mm(d.z));
+    group.add(display);
+  }
 
-  const s = FACE.screen;
+  // The actual 2026 edu LCD is centred 1.54 mm higher than the fallback.
+  const s = cad.includes('display')
+    ? { x: 41.445, z: 74.598, width: 154.6, height: 88.1 }
+    : FACE.screen;
   const eyes = faceForward(
     new THREE.Mesh(
       new THREE.PlaneGeometry(mm(s.width), mm(s.height)),
@@ -289,6 +299,14 @@ function buildFaceHardware(texture: THREE.CanvasTexture): THREE.Group {
   eyes.position.set(mm(s.x), mm(d.front - 0.1), mm(s.z));
   group.add(eyes);
 
+  if (!cad.includes('camera')) addCamera(group);
+  group.traverse((o) => {
+    o.userData.link = HEAD_LINK;
+  });
+  return group;
+}
+
+function addCamera(group: THREE.Group): void {
   const cw = FACE.cameraWindow;
   const cx = cw.outline.reduce((a, p) => a + p[0], 0) / cw.outline.length;
   const cz = cw.outline.reduce((a, p) => a + p[1], 0) / cw.outline.length;
@@ -318,11 +336,6 @@ function buildFaceHardware(texture: THREE.CanvasTexture): THREE.Group {
     lens.position.set(mm(x), mm(cw.front - 0.05), mm(l.z));
     group.add(lens);
   }
-
-  group.traverse((o) => {
-    o.userData.link = HEAD_LINK;
-  });
-  return group;
 }
 
 /**
@@ -364,7 +377,7 @@ export function addFaceHardware(
   texture.addEventListener('dispose', () => player.dispose());
   void player.start(loadEyes);
 
-  const group = buildFaceHardware(texture);
+  const group = buildFaceHardware(texture, linkNode.userData.cadHardware ?? []);
   group.applyMatrix4(frame);
   linkNode.add(group);
   return group;

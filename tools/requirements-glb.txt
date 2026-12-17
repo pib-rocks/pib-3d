@@ -1,0 +1,5 @@
+# Release and CI builds for the native GLB variants (Python 3.12).
+numpy==2.3.5
+trimesh==5.2.5
+Pillow==13.0.0
+embreex==4.4.0.post1

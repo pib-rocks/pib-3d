@@ -58,6 +58,7 @@ export function disposeObject3D(root: THREE.Object3D): void {
       // A material's map (the face screen's eye texture) is not freed by material.dispose().
       const disposeMaterial = (m: THREE.Material): void => {
         (m as THREE.MeshBasicMaterial).map?.dispose();
+        (m as THREE.MeshStandardMaterial).emissiveMap?.dispose();
         m.dispose();
       };
       if (Array.isArray(mats)) mats.forEach(disposeMaterial);

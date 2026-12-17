@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { setPrintLighting } from '../scene/printLighting.js';
 import { createScene, type SceneBundle } from '../scene/createScene.js';
 import { fetchModel, loadLinkMeshes } from '../model/loadModel.js';
 import {
@@ -655,13 +656,24 @@ export class PibRobotView extends HTMLElement {
     this.syncPose();
   }
 
+  /** Release the current robot and its eye animation while retaining the viewer. */
+  private clearMountedModel(): void {
+    this.unpick?.();
+    this.unpick = null;
+    this.handDrag?.dispose();
+    this.handDrag = null;
+    if (this.sceneBundle) {
+      const { modelRoot } = this.sceneBundle;
+      disposeObject3D(modelRoot);
+      modelRoot.clear();
+    }
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
     this.loadGeneration += 1;
 
-    this.unpick?.();
-    this.unpick = null;
     this.unwiredJointHud?.();
     this.unwiredJointHud = null;
     this.resizeObs?.disconnect();
@@ -676,10 +688,8 @@ export class PibRobotView extends HTMLElement {
     this.onDemand?.dispose();
     this.onDemand = null;
 
-    this.handDrag?.dispose();
-    this.handDrag = null;
+    this.clearMountedModel();
     if (this.sceneBundle) {
-      disposeObject3D(this.sceneBundle.modelRoot);
       this.sceneBundle.grid.geometry.dispose();
       (this.sceneBundle.grid.material as THREE.Material).dispose();
       this.sceneBundle.controls.dispose();
@@ -1313,23 +1323,35 @@ export class PibRobotView extends HTMLElement {
       });
       if (gen !== this.loadGeneration || this.disposed) return;
 
-      this.linkNodes = linkNodes;
-      addFaceHardware(
-        linkNodes.get(HEAD_LINK),
-        () => this.onDemand?.requestRender(),
-        this._eyesUrl ? () => gifFrameSource(this._eyesUrl) : async () => null,
-      );
+      const head = linkNodes.get(HEAD_LINK);
+      // A native LCD already has its own eyes. Only animate it on explicit
+      // request, so that a stationary model stays idle and needs no GIF.
+      if (!head?.userData.cadHardware?.includes('display') || (this.hasAttribute('eyes-url') && this._eyesUrl)) {
+        addFaceHardware(
+          head,
+          () => this.onDemand?.requestRender(),
+          this._eyesUrl ? () => gifFrameSource(this._eyesUrl) : async () => null,
+        );
+      }
       await Promise.all([
-        addMicArray(linkNodes.get(HEAD_LINK), this._hardwareUrl),
+        addMicArray(head, this._hardwareUrl),
         addChestButtons(linkNodes.get(BODY_LINK), this._hardwareUrl),
       ]);
-      if (gen !== this.loadGeneration || this.disposed) return;
+      if (gen !== this.loadGeneration || this.disposed) {
+        // A superseded load may already have started playing the eye GIF.
+        for (const node of linkNodes.values()) disposeObject3D(node);
+        return;
+      }
       ensureFrameLinks(model, linkNodes, partsOf);
-      this.kinematic = buildKinematicTree(model, linkNodes);
+      const kinematic = buildKinematicTree(model, linkNodes);
+      this.clearMountedModel();
+      this.linkNodes = linkNodes;
+      this.kinematic = kinematic;
       this.motions = this.kinematic.motions;
       this.motionByJoint = new Map(this.motions.map((m) => [m.joint.name, m]));
 
       if (!this.sceneBundle) this.initScene();
+      setPrintLighting(this.sceneBundle!.renderer, this.sceneBundle!.scene, model.pibFinish === true);
       attachRootToScene(this.sceneBundle!.modelRoot, linkNodes, this.kinematic.rootLink);
       this._baseFrame = alignModelToBaseFrame(
         this.sceneBundle!.modelRoot,
@@ -1370,7 +1392,6 @@ export class PibRobotView extends HTMLElement {
       this.panel.applyJointLimits(this._jointLimits);
       this.updateModeUi();
 
-      this.unpick?.();
       this.unpick = wirePicking({
         camera: this.sceneBundle!.camera,
         modelRoot: this.sceneBundle!.modelRoot,

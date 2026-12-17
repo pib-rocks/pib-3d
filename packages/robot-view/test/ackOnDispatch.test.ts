@@ -38,7 +38,7 @@ function mount() {
   i.motionByJoint = new Map([
     ['rotation_elbow', { joint: { name: 'rotation_elbow', type: 'revolute', axis: [0, 0, 1] }, motion: new THREE.Object3D(), axis: new THREE.Vector3(0, 0, 1) }],
   ]);
-  i.panel = { setJointPending: vi.fn(), setJointMessage: vi.fn(), clearAllPending: vi.fn(), setJointUi: vi.fn() };
+  i.panel = { setCommandedJoint: vi.fn(), setJointPending: vi.fn(), setJointMessage: vi.fn(), clearAllPending: vi.fn(), setJointUi: vi.fn() };
   i.onDemand = { requestRender: vi.fn() };
   i.syncPose = vi.fn();
   (i as unknown as { _jointStates: Record<string, number> })._jointStates = { rotation_elbow: 0 };

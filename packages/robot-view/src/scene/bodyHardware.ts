@@ -299,6 +299,7 @@ export async function addMicArray(
   hardwareUrl: string = DEFAULT_HARDWARE_URL,
 ): Promise<THREE.Mesh | null> {
   if (!linkNode) return null;
+  if (linkNode.userData.cadHardware?.includes('mic')) return null;
   const existing = linkNode.getObjectByName(MIC_ARRAY_NAME);
   if (existing) return existing as THREE.Mesh;
   const frame = matchHeadFrame(linkNode);
@@ -336,6 +337,7 @@ export async function addChestButtons(
   hardwareUrl: string = DEFAULT_HARDWARE_URL,
 ): Promise<THREE.Group | null> {
   if (!linkNode) return null;
+  if (linkNode.userData.cadHardware?.includes('buttons')) return null;
   const existing = linkNode.getObjectByName(CHEST_BUTTONS_NAME);
   if (existing) return existing as THREE.Group;
   const frame = matchBodyFrame(linkNode);

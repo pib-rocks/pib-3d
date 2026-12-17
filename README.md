@@ -16,6 +16,12 @@ on every push, no local setup needed.
 | `tools/` | the reducer, the verifier, the visibility bake, the web asset builder, the static server |
 | `docs/` | what the control model is, how it was verified, and which parts are invisible |
 
+## Native models for pib 5
+
+The [native bundle build](tools/README.md#native-bundles) turns the Advanced
+and EDU Onshape URDF + GLB exports into separate 44-joint archives for Cerebra.
+Both use the same viewer. The quickstart below builds the 48-joint demo.
+
 ## Quickstart
 
 ```bash
@@ -24,7 +30,10 @@ git clone https://github.com/pib-rocks/pib-3d && cd pib-3d
 # the viewer needs its meshes baked per link (~60 s, needs trimesh)
 python3 -m venv .venv && . .venv/bin/activate
 pip install trimesh numpy
+npm ci --prefix tools
 make assets
+npm ci --prefix packages/robot-view
+npm run build:demo --prefix packages/robot-view
 
 make serve            # http://localhost:8099/
 ```
